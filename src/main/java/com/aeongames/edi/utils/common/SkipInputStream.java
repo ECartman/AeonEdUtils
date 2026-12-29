@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -30,6 +30,10 @@ import java.util.Objects;
  */
 public class SkipInputStream extends InputStream {
 
+    /**
+     * the most characters to read at once.
+     */
+    private static final int MAX_CHARACTERS = 16 * 1024;
     /**
      * the character set to assume we will be working with.
      */
@@ -75,25 +79,13 @@ public class SkipInputStream extends InputStream {
 
     @Override
     public int read() throws IOException {
-        // the minimal read we do is 1 byte.
-        // but to do so we need to read BytesperData
-        // to gather it.
-        // to gather the byte we desire we need to either read the first one
-        // or read the last one (due Edianess)
-        // to do so efficiently we read a single byte or skipping and then reading
-        if (isbigEdian) {
-            wrappedstream.skip(BytesperData - 1);
-        }
-        var data = wrappedstream.read();
-        if (!isbigEdian) {
-            wrappedstream.skip(BytesperData - 1);
-        }
-        return data;
+        var data = new byte[1];
+        return read(data, 0, 1) == -1 ? -1 : data[0] & 0xFF;
     }
 
     @Override
     public int available() throws IOException {
-        return wrappedstream.available();
+        return wrappedstream.available() / BytesperData;
     }
 
     @Override
@@ -120,7 +112,7 @@ public class SkipInputStream extends InputStream {
 
     @Override
     public void mark(int readlimit) {
-        wrappedstream.mark(readlimit);
+        wrappedstream.mark((int) Math.min(Integer.MAX_VALUE, (long) readlimit * BytesperData));
     }
 
     @Override
@@ -128,23 +120,50 @@ public class SkipInputStream extends InputStream {
         wrappedstream.reset();
     }
 
+    /**
+     * reads one byte for each character.
+     *
+     * @return the amount of characters read, or -1 at the end of the stream
+     */
     @Override
     public int read(byte[] b, int off, int len) throws IOException {
         Objects.checkFromIndexSize(off, len, b.length);
-        byte Buffer[] = new byte[len * BytesperData];
+        if (len == 0) {
+            return 0;
+        }
+        byte Buffer[] = new byte[Math.min(len, MAX_CHARACTERS) * BytesperData];
         var results = wrappedstream.read(Buffer);
         if (results == -1) {
             return results;
         }
-        for (int index = 0; index < results; index += BytesperData) {
-            var offset = isbigEdian ? BytesperData - 1 : 0;
-            b[off++] = Buffer[index + offset];
+        results += readRestOfCharacter(Buffer, results, results);
+        int characters = 0;
+        for (int index = isbigEdian ? BytesperData - 1 : 0; index < results; index += BytesperData) {
+            b[off + characters++] = Buffer[index];
         }
-        return results;
+        return characters == 0 ? -1 : characters;
     }
 
+    /**
+     * the wrapped stream can stop in the middle of a character.
+     */
+    private int readRestOfCharacter(byte[] Buffer, int position, long bytesRead) throws IOException {
+        int extra = (int) (bytesRead % BytesperData);
+        return extra == 0 ? 0 : wrappedstream.readNBytes(Buffer, position, BytesperData - extra);
+    }
+
+    /**
+     * skips characters, not bytes.
+     *
+     * @return the amount of characters skipped
+     */
     @Override
     public long skip(long n) throws IOException {
-        return wrappedstream.skip(BytesperData * n);
+        if (n <= 0) {
+            return 0;
+        }
+        long skipped = wrappedstream.skip(Math.min(n, Long.MAX_VALUE / BytesperData) * BytesperData);
+        skipped += readRestOfCharacter(new byte[BytesperData], 0, skipped);
+        return skipped / BytesperData;
     }
 }

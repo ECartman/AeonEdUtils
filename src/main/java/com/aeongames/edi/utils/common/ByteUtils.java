@@ -1,5 +1,5 @@
 /*
- *   Copyright © 2018,2025 Eduardo Vindas Cordoba. All rights reserved.
+ *   Copyright © 2018,2025-2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -97,7 +97,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(final byte data) {
-        return ByteBuffer.allocate(1).put(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(1).put(data).flip().asReadOnlyBuffer();
     }
     
     /**
@@ -108,7 +108,7 @@ public class ByteUtils {
      * @return a ReadOnly ByteBuffer that wraps the provided data 
      */
     public static final ByteBuffer toByteBuff(final byte[] data) {
-        return ByteBuffer.allocate(data.length).put(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(data.length).put(data).flip().asReadOnlyBuffer();
     }
     /**
      * returns a ReadOnly ByteBuffer that stores a <Strong>immutable COPY</strong> of the
@@ -129,7 +129,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(final short data) {
-        return ByteBuffer.allocate(2).putShort(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(2).putShort(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -139,7 +139,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(char data) {
-        return ByteBuffer.allocate(2).putChar(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(2).putChar(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -149,7 +149,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(int data) {
-        return ByteBuffer.allocate(4).putInt(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(4).putInt(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -159,7 +159,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(long data) {
-        return ByteBuffer.allocate(8).putLong(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(8).putLong(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -169,7 +169,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(float data) {
-        return ByteBuffer.allocate(4).putFloat(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(4).putFloat(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -179,7 +179,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(double data) {
-        return ByteBuffer.allocate(8).putDouble(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(8).putDouble(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -189,7 +189,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(boolean data) {
-        return ByteBuffer.allocate(1).putDouble(data ? 0x01 : 0x00).asReadOnlyBuffer();
+        return ByteBuffer.allocate(1).put((byte) (data ? 0x01 : 0x00)).flip().asReadOnlyBuffer();
     }
 
 }

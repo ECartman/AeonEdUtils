@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2012,2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2012,2025-2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -23,15 +23,22 @@ public class SignalWaiter {
     public SignalWaiter() {
     }
 
+    /**
+     * waits until {@link #Signal()} is called. an interruption does not end the
+     * wait, but the thread is still marked as interrupted when this returns.
+     */
     public synchronized void waitForSignal() {
+        boolean interrupted = false;
         while (await) {
             try {
                 wait();
             } catch (InterruptedException e) {
-                //LoggingHelper.getClassLoggerForMe().log(Level.SEVERE, "Interrupted", e);
+                interrupted = true;
             }
         }
-
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public synchronized boolean StartWaitSignal() {
@@ -43,6 +50,6 @@ public class SignalWaiter {
 
     public synchronized void Signal() {
         await = false;
-        notify();
+        notifyAll();
     }
 }
