@@ -1,5 +1,5 @@
 /*
- *  Copyright © 2024 Eduardo Vindas. All rights reserved.
+ *  Copyright © 2024,2026 Eduardo Vindas. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -26,11 +26,23 @@ public class ErrorData {
     private final String ErrorMessage;
     private final Throwable error;
 
+    /**
+     * the message of the error, or of its cause, or a default text.
+     */
+    private static String findMessage(Throwable error) {
+        if (error.getMessage() != null) {
+            return error.getMessage();
+        }
+        if (error.getCause() != null && error.getCause().getMessage() != null) {
+            return error.getCause().getMessage();
+        }
+        return "Error during Execution";
+    }
+
     public ErrorData(Throwable error) {
         error = Objects.requireNonNull(error, "the error cannot be null");
         ErrorTittle = "Error on Execution";
-        ErrorMessage = Objects.requireNonNullElse(error.getMessage(),
-                Objects.requireNonNullElse(error.getCause().getMessage(), "Error during Execution"));
+        ErrorMessage = findMessage(error);
         this.error = error;
     }
 
@@ -41,8 +53,7 @@ public class ErrorData {
         if (Message != null && !Message.strip().equals("")) {
             ErrorMessage = Message;
         } else if (error != null) {
-            ErrorMessage = Objects.requireNonNullElse(error.getMessage(),
-                    Objects.requireNonNullElse(error.getCause().getMessage(), "Error during Execution"));
+            ErrorMessage = findMessage(error);
         } else {
             ErrorMessage = "Error on the Application, details are not provided.";
         }
@@ -54,7 +65,7 @@ public class ErrorData {
         if (Message != null && !Message.strip().equals("")) {
             ErrorMessage = Message;
         } else if (error != null) {
-            ErrorMessage = error.getMessage();
+            ErrorMessage = findMessage(error);
         } else {
             ErrorMessage = "Error on the Application, details are not provided.";
         }
@@ -97,9 +108,6 @@ public class ErrorData {
         try (StringWriter writer = new StringWriter()) {
             try (PrintWriter out = new PrintWriter(writer)) {
                 Error.printStackTrace(out);
-                if (Error.getCause() != null) {
-                    Error.getCause().printStackTrace(out);
-                }
                 //out.flush(); //StringWritter flush does nothing.
                 ErrorStackString = writer.toString();
             }

@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -202,7 +202,11 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
      * spawn a new one as well as resetting and re attaching the listener to the
      * System Clipboard.
      */
-    private Thread backerThread = null;
+    private volatile Thread backerThread = null;
+    /**
+     * the clipboard that this service listens to.
+     */
+    private final Clipboard ServiceClipboard;
     /**
      * a indicator that tell us the Service state. note: the service state alone
      * does NOT imply the service or thread is completely down. for such review
@@ -285,7 +289,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
      *
      * @return a instance of {@code ClipboardService}
      */
-    public static final ClipboardService getClipboardService() {
+    public static final synchronized ClipboardService getClipboardService() {
         if (Objects.isNull(Singleton_Instance)) {
             Singleton_Instance = new ClipboardService();
         }
@@ -301,12 +305,22 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
      * @throws HeadlessException if System clipboard is not available.
      */
     private ClipboardService() {
-        if (SYSTEM_CLIPBOARD == null) {
+        this(SYSTEM_CLIPBOARD);
+    }
+
+    /**
+     * creates a service for the provided clipboard.
+     *
+     * @throws HeadlessException if the clipboard is null.
+     */
+    ClipboardService(Clipboard clipboard) {
+        if (clipboard == null) {
             LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "Error Headeless instance");
             throw new HeadlessException("No Clipboard available");
         }
         // we likely will not need more than 5 elements in the queue. if need
         // be the queue will grow.
+        ServiceClipboard = clipboard;
         RequestQueue = new ArrayBlockingQueue<>(5);
         FlavorsListPriority = new LinkedHashSet<>();
         MapProcessors = new HashMap<>();
@@ -327,6 +341,8 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         } catch (Throwable err) {
             LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "wait to hook the shutdown", err);
         }
+        // a change that never arrived must not hide the first change of the new run
+        SkipNext.set(false);
         // this should be overkill.
         RequestQueue.clear();
     }
@@ -471,7 +487,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         LoggingHelper.getLogger(LOGGERNAME).info("Starting the Service Thread");
         serviceOnline = true;
         backerThread = new Thread(this, "ClipBoardListenerThread");
-        SYSTEM_CLIPBOARD.addFlavorListener(this);
+        ServiceClipboard.addFlavorListener(this);
         backerThread.setDaemon(true);
         // kick the thread to start. lazy bum.
         backerThread.start();
@@ -496,7 +512,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         LoggingHelper.getLogger(LOGGERNAME).info("Requesting Service To stop");
         serviceOnline = false;
         // we will stop the thread that will process the clipboard changes.
-        SYSTEM_CLIPBOARD.removeFlavorListener(this);
+        ServiceClipboard.removeFlavorListener(this);
         RequestQueue.clear();
         this.notifyAll();
         return true;
@@ -608,6 +624,10 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         byte retrypending = MAX_CONTENTRETRY;
         while (serviceOnline) {
             synchronized (this) {
+                // the stop can happen before we get the lock, and nobody would wake us
+                if (!serviceOnline) {
+                    break;
+                }
                 LoggingHelper.getLogger(LOGGERNAME).info("Checking for work");
                 // if we have work pending lets process it instead.
                 if (RequestQueue.isEmpty() && !forceProcess) {
@@ -625,7 +645,12 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                 forceProcess = false;// disengage the force process flag.
                 processingData = true;
             }
-            var clipply = processClipboardChange(getNextQueuedClip());
+            Clipboard clipply = null;
+            try {
+                clipply = processClipboardChange(getNextQueuedClip());
+            } catch (RuntimeException ex) {
+                LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "Unexpected error, the service continues", ex);
+            }
             if (Objects.nonNull(clipply) && retrypending-- > 0) {
                 LoggingHelper.getLogger(LOGGERNAME).info("error happend, attempt to queue a retry and a delay.");
                 RequestQueue.offer(clipply);
@@ -662,7 +687,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     private Clipboard getNextQueuedClip() {
         var clipboard = RequestQueue.poll();
         if (clipboard == null) {
-            clipboard = SYSTEM_CLIPBOARD;
+            clipboard = ServiceClipboard;
         }
         // de-queue all the instance for the same Clipboard
         while (!RequestQueue.isEmpty() && clipboard == RequestQueue.peek()) {
@@ -727,7 +752,8 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             } catch (DataTransferException Cex) {
                 LoggingHelper.getLogger(LOGGERNAME)
                         .log(Level.SEVERE, "Data Transfer Exception detected Will return", Cex);
-                return clipboard;
+                // do not retry if we were asked to stop
+                return processingData ? clipboard : null;
             } catch (Throwable ex) {
                 //capture all other errors and log em 
                 //we do this as handlers might not have handled the error.
@@ -806,8 +832,8 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                                 RequestQueue.offer(clipboard);
                             }
                         }
-                    } else if (RequestQueue.isEmpty() || !SYSTEM_CLIPBOARD.equals(RequestQueue.peek())) {
-                        RequestQueue.add(SYSTEM_CLIPBOARD);
+                    } else if (RequestQueue.isEmpty() || !ServiceClipboard.equals(RequestQueue.peek())) {
+                        RequestQueue.offer(ServiceClipboard);
                     }
                     if (!processingData) {
                         ClipboardService.this.notifyAll();// notify the thread to process the clipboard changes.
@@ -833,6 +859,8 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     public void lostOwnership(Clipboard clipboard, Transferable contents) {
         LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Clipboard Ownership Loss");
         Owner.set(false);
+        // the next change is from someone else, even if our own never triggered the listener
+        SkipNext.set(false);
     }
 
     /**
@@ -904,9 +932,11 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                 t = UnderlineTrasferible;
             }
              */
-            SYSTEM_CLIPBOARD.setContents(t, this);
+            // before the call, as we could lose the ownership again while it runs
             Owner.set(true);
+            ServiceClipboard.setContents(t, this);
         } catch (Throwable e) {
+            Owner.set(false);
             SkipNext.set(false);
             LoggingHelper.getLogger(LOGGERNAME).log(Level.WARNING, "Error attempting to Regain Clipboard Ownership", e);
         }
@@ -934,15 +964,20 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             return Objects.nonNull(attachedListener);
         }
 
-        private synchronized boolean StoptheService() {
-            if (Objects.isNull(attachedListener)) {
+        private boolean StoptheService() {
+            ClipboardService service;
+            synchronized (this) {
+                service = attachedListener;
+                attachedListener = null;
+            }
+            if (Objects.isNull(service)) {
                 return false;
             }
-            if (attachedListener.isServiceThreadRunning()) {
-                attachedListener.StopClipBoardProcessing();
-                attachedListener.StopClipBoardService();
+            // without our lock: starting the service takes both locks in the other order
+            if (service.isServiceThreadRunning()) {
+                service.StopClipBoardProcessing();
+                service.StopClipBoardService();
             }
-            attachedListener = null;
             return true;
         }
 
@@ -958,9 +993,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
 
         @Override
         public void run() {
-            if (Objects.nonNull(attachedListener)) {
-                StoptheService();
-            }
+            StoptheService();
         }
 
     }

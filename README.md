@@ -11,7 +11,7 @@ Designed for use in rich-client applications, it simplifies integration of advan
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.2</version>  (may change please review the pom) 
+    <version>1.2-SNAPSHOT</version>  (may change please review the pom) 
 </dependency>
 ```
 ## ⚙ Requirements

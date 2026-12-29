@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -17,6 +17,7 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
 
@@ -31,13 +32,17 @@ import java.util.Objects;
 public class SkipInputStream extends InputStream {
 
     /**
+     * the most characters to read at once.
+     */
+    private static final int MAX_CHARACTERS = 16 * 1024;
+    /**
      * the character set to assume we will be working with.
      */
     private final transient Charset DataCharset;
     /**
      * order of bytes
      */
-    private final transient boolean isbigEdian;
+    private transient boolean isbigEdian;
     /**
      * bytes per character
      */
@@ -46,6 +51,16 @@ public class SkipInputStream extends InputStream {
      * the underline stream to handle.
      */
     private final InputStream wrappedstream;
+    /**
+     * if the start of the stream was already checked for a byte order mark.
+     */
+    private boolean started = false;
+    /**
+     * the first character, if it was read while looking for the byte order mark.
+     */
+    private byte[] pending = {};
+    private boolean markedStarted = false;
+    private byte[] markedPending = pending;
 
     /**
      * a static function that can be called to Wrap on several other input streams
@@ -68,32 +83,45 @@ public class SkipInputStream extends InputStream {
 
     public SkipInputStream(InputStream IS, Charset charset) {
         wrappedstream = IS;
-        BytesperData = (int) Math.floor(charset.newEncoder().averageBytesPerChar());
+        // the average size is wrong for charsets where only some characters use more bytes
+        BytesperData = "AA".getBytes(charset).length - "A".getBytes(charset).length;
         DataCharset = charset;
         isbigEdian = CharsetCompatibilityChecker.RemoveBOM(DataCharset, String.valueOf('A').getBytes(charset));
     }
 
+    /**
+     * the byte order mark is not part of the text, and it gives the real order.
+     */
+    private void readByteOrderMark() throws IOException {
+        if (started) {
+            return;
+        }
+        started = true;
+        if (BytesperData == 1) {
+            return;
+        }
+        byte[] first = wrappedstream.readNBytes(BytesperData);
+        byte[] mark = new byte[BytesperData];
+        mark[BytesperData - 2] = (byte) 0xFE;
+        mark[BytesperData - 1] = (byte) 0xFF;
+        if (Arrays.equals(first, mark)) {
+            isbigEdian = true;
+        } else if (Arrays.equals(first, ByteUtils.reverse(mark))) {
+            isbigEdian = false;
+        } else {
+            pending = first;
+        }
+    }
+
     @Override
     public int read() throws IOException {
-        // the minimal read we do is 1 byte.
-        // but to do so we need to read BytesperData
-        // to gather it.
-        // to gather the byte we desire we need to either read the first one
-        // or read the last one (due Edianess)
-        // to do so efficiently we read a single byte or skipping and then reading
-        if (isbigEdian) {
-            wrappedstream.skip(BytesperData - 1);
-        }
-        var data = wrappedstream.read();
-        if (!isbigEdian) {
-            wrappedstream.skip(BytesperData - 1);
-        }
-        return data;
+        var data = new byte[1];
+        return read(data, 0, 1) == -1 ? -1 : data[0] & 0xFF;
     }
 
     @Override
     public int available() throws IOException {
-        return wrappedstream.available();
+        return (pending.length + wrappedstream.available()) / BytesperData;
     }
 
     @Override
@@ -120,31 +148,70 @@ public class SkipInputStream extends InputStream {
 
     @Override
     public void mark(int readlimit) {
-        wrappedstream.mark(readlimit);
+        wrappedstream.mark((int) Math.min(Integer.MAX_VALUE, (readlimit + 1L) * BytesperData));
+        markedStarted = started;
+        markedPending = pending;
     }
 
     @Override
     public void reset() throws IOException {
         wrappedstream.reset();
+        started = markedStarted;
+        pending = markedPending;
     }
 
+    /**
+     * reads one byte for each character.
+     *
+     * @return the amount of characters read, or -1 at the end of the stream
+     */
     @Override
     public int read(byte[] b, int off, int len) throws IOException {
         Objects.checkFromIndexSize(off, len, b.length);
-        byte Buffer[] = new byte[len * BytesperData];
-        var results = wrappedstream.read(Buffer);
-        if (results == -1) {
-            return results;
+        if (len == 0) {
+            return 0;
         }
-        for (int index = 0; index < results; index += BytesperData) {
-            var offset = isbigEdian ? BytesperData - 1 : 0;
-            b[off++] = Buffer[index + offset];
+        byte Buffer[] = new byte[Math.min(len, MAX_CHARACTERS) * BytesperData];
+        readByteOrderMark();
+        int results = pending.length;
+        System.arraycopy(pending, 0, Buffer, 0, results);
+        pending = new byte[0];
+        if (results == 0 || (results < Buffer.length && wrappedstream.available() > 0)) {
+            results += Math.max(0, wrappedstream.read(Buffer, results, Buffer.length - results));
         }
-        return results;
+        results += readRestOfCharacter(Buffer, results, results);
+        int characters = 0;
+        for (int index = isbigEdian ? BytesperData - 1 : 0; index < results; index += BytesperData) {
+            b[off + characters++] = Buffer[index];
+        }
+        return characters == 0 ? -1 : characters;
     }
 
+    /**
+     * the wrapped stream can stop in the middle of a character.
+     */
+    private int readRestOfCharacter(byte[] Buffer, int position, long bytesRead) throws IOException {
+        int extra = (int) (bytesRead % BytesperData);
+        return extra == 0 ? 0 : wrappedstream.readNBytes(Buffer, position, BytesperData - extra);
+    }
+
+    /**
+     * skips characters, not bytes.
+     *
+     * @return the amount of characters skipped
+     */
     @Override
     public long skip(long n) throws IOException {
-        return wrappedstream.skip(BytesperData * n);
+        if (n <= 0) {
+            return 0;
+        }
+        readByteOrderMark();
+        if (pending.length > 0) {
+            pending = new byte[0];
+            return 1 + skip(n - 1);
+        }
+        long skipped = wrappedstream.skip(Math.min(n, Long.MAX_VALUE / BytesperData) * BytesperData);
+        skipped += readRestOfCharacter(new byte[BytesperData], 0, skipped);
+        return skipped / BytesperData;
     }
 }

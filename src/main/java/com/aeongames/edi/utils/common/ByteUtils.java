@@ -1,5 +1,5 @@
 /*
- *   Copyright © 2018,2025 Eduardo Vindas Cordoba. All rights reserved.
+ *   Copyright © 2018,2025-2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -14,6 +14,7 @@ package com.aeongames.edi.utils.common;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -76,16 +77,19 @@ public class ByteUtils {
      * converts the String that represent a Hex value into a byte array
      * TODO: this function does not convert the value in order (*meaning from right to left)
      * rather left to right. 
-     * @param hex
-     * @return 
+     * @param hex the text, with 2 digits for each byte
+     * @return the bytes
+     * @throws NumberFormatException if a digit is missing or wrong
      */
     public static byte[] hexToBytes(String hex) {
         Objects.requireNonNull(hex, "the hex value cannot be null");
-       final byte values[] = new byte[hex.length()/2];
+        if (hex.length() % 2 != 0) {
+            throw new NumberFormatException("each byte needs 2 hexadecimal digits: " + hex.length() + " digits");
+        }
+        final byte values[] = new byte[hex.length() / 2];
         for (int i = 0; i < values.length; i++) {
             int index = i * 2;
-            int j = Integer.parseUnsignedInt(hex.substring(index, index + 2), 16);
-            values[i] = (byte) j;
+            values[i] = (byte) (HexFormat.fromHexDigit(hex.charAt(index)) << 4 | HexFormat.fromHexDigit(hex.charAt(index + 1)));
         }
         return values;
     }
@@ -97,7 +101,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(final byte data) {
-        return ByteBuffer.allocate(1).put(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(1).put(data).flip().asReadOnlyBuffer();
     }
     
     /**
@@ -108,7 +112,7 @@ public class ByteUtils {
      * @return a ReadOnly ByteBuffer that wraps the provided data 
      */
     public static final ByteBuffer toByteBuff(final byte[] data) {
-        return ByteBuffer.allocate(data.length).put(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(data.length).put(data).flip().asReadOnlyBuffer();
     }
     /**
      * returns a ReadOnly ByteBuffer that stores a <Strong>immutable COPY</strong> of the
@@ -129,7 +133,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(final short data) {
-        return ByteBuffer.allocate(2).putShort(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(2).putShort(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -139,7 +143,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(char data) {
-        return ByteBuffer.allocate(2).putChar(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(2).putChar(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -149,7 +153,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(int data) {
-        return ByteBuffer.allocate(4).putInt(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(4).putInt(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -159,7 +163,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(long data) {
-        return ByteBuffer.allocate(8).putLong(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(8).putLong(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -169,7 +173,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(float data) {
-        return ByteBuffer.allocate(4).putFloat(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(4).putFloat(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -179,7 +183,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(double data) {
-        return ByteBuffer.allocate(8).putDouble(data).asReadOnlyBuffer();
+        return ByteBuffer.allocate(8).putDouble(data).flip().asReadOnlyBuffer();
     }
 
     /**
@@ -189,7 +193,7 @@ public class ByteUtils {
      * @return the array contained the value.
      */
     public static final ByteBuffer toByteBuff(boolean data) {
-        return ByteBuffer.allocate(1).putDouble(data ? 0x01 : 0x00).asReadOnlyBuffer();
+        return ByteBuffer.allocate(1).put((byte) (data ? 0x01 : 0x00)).flip().asReadOnlyBuffer();
     }
 
 }

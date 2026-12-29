@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -12,7 +12,6 @@
 package com.aeongames.edi.utils.datatransfer;
 
 import java.util.Set;
-import java.util.List;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Collections;
@@ -109,8 +108,11 @@ public class FlavorHandler {
      * @return the first instance of a flavor that this class can handle
      */
     public final DataFlavor consumesAny(DataFlavor... otherFlavor) {
-        var list= List.of(otherFlavor);
-        var encounter = flavors.stream().filter((t) -> list.contains(t)).findFirst();
+        if (otherFlavor == null) {
+            return null;
+        }
+        var list = Arrays.asList(otherFlavor);
+        var encounter = flavors.stream().filter((t) -> t != null && list.contains(t)).findFirst();
         if(encounter.isPresent()){
             return encounter.get();
         }
