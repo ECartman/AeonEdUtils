@@ -83,7 +83,8 @@ public class SkipInputStream extends InputStream {
 
     public SkipInputStream(InputStream IS, Charset charset) {
         wrappedstream = IS;
-        BytesperData = (int) Math.floor(charset.newEncoder().averageBytesPerChar());
+        // the average size is wrong for charsets where only some characters use more bytes
+        BytesperData = "AA".getBytes(charset).length - "A".getBytes(charset).length;
         DataCharset = charset;
         isbigEdian = CharsetCompatibilityChecker.RemoveBOM(DataCharset, String.valueOf('A').getBytes(charset));
     }

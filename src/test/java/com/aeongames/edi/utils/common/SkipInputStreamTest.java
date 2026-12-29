@@ -110,4 +110,14 @@ class SkipInputStreamTest {
             assertEquals(TEXT.substring(4), ascii(in.readAllBytes()));
         }
     }
+
+    @Test
+    void readsAllTheCharsetsCompatibleWithBase64() throws IOException {
+        String text = "ABCxyz0189+/-_=";
+        for (var charset : Charset.availableCharsets().values()) {
+            if (CharsetCompatibilityChecker.charsetCompatibleWithBase64(charset)) {
+                assertEquals(text, ascii(open(text, charset.name()).readAllBytes()), charset.name());
+            }
+        }
+    }
 }
