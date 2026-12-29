@@ -14,6 +14,7 @@ package com.aeongames.edi.utils.common;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -76,16 +77,19 @@ public class ByteUtils {
      * converts the String that represent a Hex value into a byte array
      * TODO: this function does not convert the value in order (*meaning from right to left)
      * rather left to right. 
-     * @param hex
-     * @return 
+     * @param hex the text, with 2 digits for each byte
+     * @return the bytes
+     * @throws NumberFormatException if a digit is missing or wrong
      */
     public static byte[] hexToBytes(String hex) {
         Objects.requireNonNull(hex, "the hex value cannot be null");
-       final byte values[] = new byte[hex.length()/2];
+        if (hex.length() % 2 != 0) {
+            throw new NumberFormatException("each byte needs 2 hexadecimal digits: " + hex.length() + " digits");
+        }
+        final byte values[] = new byte[hex.length() / 2];
         for (int i = 0; i < values.length; i++) {
             int index = i * 2;
-            int j = Integer.parseUnsignedInt(hex.substring(index, index + 2), 16);
-            values[i] = (byte) j;
+            values[i] = (byte) (HexFormat.fromHexDigit(hex.charAt(index)) << 4 | HexFormat.fromHexDigit(hex.charAt(index + 1)));
         }
         return values;
     }

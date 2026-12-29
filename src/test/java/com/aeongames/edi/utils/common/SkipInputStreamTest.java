@@ -96,4 +96,18 @@ class SkipInputStreamTest {
             assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(data), in.getMessageDigest().digest());
         }
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-16", "x-UTF-16LE-BOM", "X-UTF-32LE-BOM", "X-UTF-32BE-BOM"})
+    void doesNotReturnTheByteOrderMark(String charset) throws IOException {
+        for (String declared : new String[]{charset, charset.contains("32") ? "UTF-32" : "UTF-16"}) {
+            var data = TEXT.getBytes(Charset.forName(charset));
+            var in = new SkipInputStream(new ByteArrayInputStream(data), Charset.forName(declared));
+            in.mark(100);
+            assertEquals('T', in.read());
+            in.reset();
+            assertEquals(4, in.skip(4));
+            assertEquals(TEXT.substring(4), ascii(in.readAllBytes()));
+        }
+    }
 }

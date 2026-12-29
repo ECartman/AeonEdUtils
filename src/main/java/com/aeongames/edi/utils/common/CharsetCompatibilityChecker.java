@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -55,8 +55,11 @@ public final class CharsetCompatibilityChecker {
      * otherwise.
      */
     public static boolean isAsciiByteCompatible(Charset charset) {
+        if (!charset.canEncode()) {
+            return false;
+        }
         CharsetEncoder encoder = charset.newEncoder();
-        for (int i = 0; i < 0x7F; i++) { // ASCII range
+        for (int i = 0; i <= 0x7F; i++) { // ASCII range
             char c = (char) i;
             if (!encoder.canEncode(c)) {
                 // If the character cannot be encoded, it's not ASCII-compatible
@@ -90,22 +93,28 @@ public final class CharsetCompatibilityChecker {
      * otherwise.
      */
     public static boolean isAsciiNumericCompatible(Charset charset, final char checkMap[]) {
+        if (!charset.canEncode()) {
+            return false;
+        }
         CharsetEncoder encoder = charset.newEncoder();
         for (char c : checkMap) {
             if (!encoder.canEncode(c)) {
                 return false;
             }
             byte[] encodedBytes = String.valueOf(c).getBytes(charset);
-            var bigEdian = RemoveBOM(charset, encodedBytes);
-            for (int index = bigEdian ? 0 : 1; index < encodedBytes.length - (bigEdian ? 1 : 0); index++) {
-                //other byte besides the first one on this character has a value that is not 0
-                //thus does not match the criteria.
-                if (encodedBytes[index] != 0x0) {
+            RemoveBOM(charset, encodedBytes);
+            boolean found = c == 0;
+            for (byte value : encodedBytes) {
+                if (value == 0) {
+                    continue;
+                }
+                //only one byte can have a value, and it must be the ASCII value
+                if (found || (value & 0xFF) != c) {
                     return false;
                 }
+                found = true;
             }
-            if ((encodedBytes[bigEdian ? encodedBytes.length - 1 : 0] & 0xFF) != (int) c) {
-                // If the encoding doesn't match the ASCII byte value, it's not compatible
+            if (!found) {
                 return false;
             }
         }

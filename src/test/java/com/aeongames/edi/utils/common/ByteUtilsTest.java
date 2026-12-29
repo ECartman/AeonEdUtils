@@ -42,4 +42,12 @@ class ByteUtilsTest {
         assertArrayEquals(data, ByteUtils.hexToBytes("00017f80ff"));
         assertArrayEquals(new byte[]{3, 2, 1}, ByteUtils.reverse(new byte[]{1, 2, 3}));
     }
+
+    @Test
+    void rejectsIncompleteHexadecimal() {
+        for (String wrong : new String[]{"abc", "+1", "xy"}) {
+            assertThrows(NumberFormatException.class, () -> ByteUtils.hexToBytes(wrong), wrong);
+        }
+        assertEquals(0, ByteUtils.hexToBytes("").length);
+    }
 }

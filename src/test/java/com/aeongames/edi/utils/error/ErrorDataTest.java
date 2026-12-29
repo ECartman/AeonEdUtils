@@ -39,4 +39,10 @@ class ErrorDataTest {
     void keepsTheProvidedMessage() {
         assertEquals("mine", new ErrorData("mine", new RuntimeException("boom")).getErrorMessage());
     }
+
+    @Test
+    void printsTheCauseOnce() {
+        String stack = new ErrorData(new RuntimeException("outer", new Exception("inner"))).getErrorStack();
+        assertEquals(2, stack.split("java.lang.Exception: inner", -1).length);
+    }
 }

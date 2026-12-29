@@ -1,6 +1,6 @@
 /*
  *
- * Copyright © Copyright © 2016,2019,2024-2025 Eduardo Vindas Cordoba. All rights reserved.
+ * Copyright © Copyright © 2016,2019,2024-2026 Eduardo Vindas Cordoba. All rights reserved.
  * 
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -16,7 +16,7 @@ import java.util.Map;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.io.IOException;
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.logging.Level;
 import java.nio.file.LinkOption;
 import java.util.logging.Logger;
@@ -71,12 +71,10 @@ public class LoggingHelper {
 
     /**
      * a map that hold references to the registered loggers that were requested
-     * to this class we use WeakHashMap, as we intent to hold a cache of loggers
-     * that are frequenly used. and if they are not used we can save some memory
-     * and if we need we can recall the logger to check if there is a logger
-     * again
+     * to this class. the references are strong: Java discards the loggers that
+     * are not referenced, but their files stay open.
      */
-    private static final Map<String, Logger> RegisteredLoggers = new WeakHashMap<>();
+    private static final Map<String, Logger> RegisteredLoggers = new HashMap<>();
     //</editor-fold>
 
     //<editor-fold defaultstate="collapsed" desc="variables">
@@ -112,13 +110,13 @@ public class LoggingHelper {
      * to this class it calls the underline Facility to pull or create it. and
      * setup the Logger Handler to output the logs into files thus creating a
      * way to track and gather information when the log creates a entry. do note
-     * the logger level is not change and is leave as the default value. the
-     * caller might desire to check or change this to fits its needs.
+     * the first time, the logger level is set to {@link Level#ALL}. the caller
+     * might desire to change this to fits its needs.
      *
      * @param LogID the ID or name of the Log
      * @return a instance of Logger class.
      */
-    public static final Logger getLogger(String LogID) {
+    public static final synchronized Logger getLogger(String LogID) {
         var LoggerforID = RegisteredLoggers.get(LogID);
         if (LoggerforID != null) {
             return LoggerforID;
@@ -251,12 +249,12 @@ public class LoggingHelper {
      * builds a "default" File handler for the provided class.
      *
      * @param Name the name to use on this file handler( used as part of the
-     * filename as well.)
+     * filename as well, with _ instead of the characters that a file cannot have)
      * @return a newly created file handler.
      * @throws IOException
      */
     private static FileHandler getDefaultFileHandler(String Name) throws IOException {
-        String pattern =String.format("%s/%s", LOG_FOLDER.toString(), Name) + LOG_FILE_PATTERN;
+        String pattern =String.format("%s/%s", LOG_FOLDER.toString(), Name.replaceAll("[\\\\/:*?\"<>|%]", "_")) + LOG_FILE_PATTERN;
         FileHandler Fhandle = new FileHandler(pattern,FILE_SIZE_LIMIT,FILE_COUNT,true);
         Fhandle.setFormatter(SimpleFormatter ? new SimpleFormatter() : new XMLFormatter());
         return Fhandle;

@@ -17,6 +17,7 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
 
@@ -41,7 +42,7 @@ public class SkipInputStream extends InputStream {
     /**
      * order of bytes
      */
-    private final transient boolean isbigEdian;
+    private transient boolean isbigEdian;
     /**
      * bytes per character
      */
@@ -50,6 +51,16 @@ public class SkipInputStream extends InputStream {
      * the underline stream to handle.
      */
     private final InputStream wrappedstream;
+    /**
+     * if the start of the stream was already checked for a byte order mark.
+     */
+    private boolean started = false;
+    /**
+     * the first character, if it was read while looking for the byte order mark.
+     */
+    private byte[] pending = {};
+    private boolean markedStarted = false;
+    private byte[] markedPending = pending;
 
     /**
      * a static function that can be called to Wrap on several other input streams
@@ -77,6 +88,30 @@ public class SkipInputStream extends InputStream {
         isbigEdian = CharsetCompatibilityChecker.RemoveBOM(DataCharset, String.valueOf('A').getBytes(charset));
     }
 
+    /**
+     * the byte order mark is not part of the text, and it gives the real order.
+     */
+    private void readByteOrderMark() throws IOException {
+        if (started) {
+            return;
+        }
+        started = true;
+        if (BytesperData == 1) {
+            return;
+        }
+        byte[] first = wrappedstream.readNBytes(BytesperData);
+        byte[] mark = new byte[BytesperData];
+        mark[BytesperData - 2] = (byte) 0xFE;
+        mark[BytesperData - 1] = (byte) 0xFF;
+        if (Arrays.equals(first, mark)) {
+            isbigEdian = true;
+        } else if (Arrays.equals(first, ByteUtils.reverse(mark))) {
+            isbigEdian = false;
+        } else {
+            pending = first;
+        }
+    }
+
     @Override
     public int read() throws IOException {
         var data = new byte[1];
@@ -85,7 +120,7 @@ public class SkipInputStream extends InputStream {
 
     @Override
     public int available() throws IOException {
-        return wrappedstream.available() / BytesperData;
+        return (pending.length + wrappedstream.available()) / BytesperData;
     }
 
     @Override
@@ -112,12 +147,16 @@ public class SkipInputStream extends InputStream {
 
     @Override
     public void mark(int readlimit) {
-        wrappedstream.mark((int) Math.min(Integer.MAX_VALUE, (long) readlimit * BytesperData));
+        wrappedstream.mark((int) Math.min(Integer.MAX_VALUE, (readlimit + 1L) * BytesperData));
+        markedStarted = started;
+        markedPending = pending;
     }
 
     @Override
     public void reset() throws IOException {
         wrappedstream.reset();
+        started = markedStarted;
+        pending = markedPending;
     }
 
     /**
@@ -132,9 +171,12 @@ public class SkipInputStream extends InputStream {
             return 0;
         }
         byte Buffer[] = new byte[Math.min(len, MAX_CHARACTERS) * BytesperData];
-        var results = wrappedstream.read(Buffer);
-        if (results == -1) {
-            return results;
+        readByteOrderMark();
+        int results = pending.length;
+        System.arraycopy(pending, 0, Buffer, 0, results);
+        pending = new byte[0];
+        if (results == 0 || (results < Buffer.length && wrappedstream.available() > 0)) {
+            results += Math.max(0, wrappedstream.read(Buffer, results, Buffer.length - results));
         }
         results += readRestOfCharacter(Buffer, results, results);
         int characters = 0;
@@ -161,6 +203,11 @@ public class SkipInputStream extends InputStream {
     public long skip(long n) throws IOException {
         if (n <= 0) {
             return 0;
+        }
+        readByteOrderMark();
+        if (pending.length > 0) {
+            pending = new byte[0];
+            return 1 + skip(n - 1);
         }
         long skipped = wrappedstream.skip(Math.min(n, Long.MAX_VALUE / BytesperData) * BytesperData);
         skipped += readRestOfCharacter(new byte[BytesperData], 0, skipped);

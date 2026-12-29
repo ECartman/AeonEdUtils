@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba. All rights reserved.
+ *  Copyright © 2025,2026 Eduardo Vindas Cordoba. All rights reserved.
  *  
  *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -12,6 +12,7 @@
  */
 package com.aeongames.edi.utils.datatransfer.dnd;
 
+import java.util.List;
 import java.util.HashMap;
 import java.util.Objects;
 import java.awt.Component;
@@ -29,6 +30,7 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.dnd.DropTargetDropEvent;
 import java.awt.datatransfer.Transferable;
 import java.awt.dnd.InvalidDnDOperationException;
+import java.util.concurrent.CopyOnWriteArraySet;
 import com.aeongames.edi.utils.error.LoggingHelper;
 import com.aeongames.edi.utils.datatransfer.FlavorHandler;
 import com.aeongames.edi.utils.datatransfer.FlavorProcessor;
@@ -73,9 +75,10 @@ public class DragAndDropHelper implements DropTargetListener {
     private final LinkedHashSet<FlavorHandler> FlavorsListPriority;
     /**
      * a list of unique values. that contains all the dndEventListener that want
-     * to listen for Events related to DnD to update the UI.
+     * to listen for Events related to DnD to update the UI. a listener can
+     * remove itself while it is being called.
      */
-    private final LinkedHashSet<DragDropEventListener> dndListeners;
+    private final CopyOnWriteArraySet<DragDropEventListener> dndListeners;
     /**
      * a mapping for the {@code FlavorHandler} that wrap a
      * {@code FlavorProcessor} this is required for ease of adding or removing
@@ -93,7 +96,7 @@ public class DragAndDropHelper implements DropTargetListener {
      */
     public DragAndDropHelper(DataFlavor... ignoreFlavors) {
         Targets = new LinkedList<>();
-        dndListeners = new LinkedHashSet<>();
+        dndListeners = new CopyOnWriteArraySet<>();
         FlavorsIgnore = new LinkedHashSet<>();
         FlavorsListPriority = new LinkedHashSet<>();
         MapProcessors = new HashMap<>();
@@ -190,6 +193,13 @@ public class DragAndDropHelper implements DropTargetListener {
     }
     //</editor-fold>
 
+    /**
+     * a copy, so the handlers can change while a drop is processed.
+     */
+    private synchronized List<FlavorHandler> getHandlers() {
+        return List.copyOf(FlavorsListPriority);
+    }
+
     //<editor-fold defaultstate="collapsed" desc="Target Registration">
     /**
      * Registers a Drop target that will Listen to events with **this** instance
@@ -199,7 +209,7 @@ public class DragAndDropHelper implements DropTargetListener {
      * @return false if Registration Fails because it is Already registered. and
      * true if able to be registered.
      */
-    public boolean RegisterTarget(final Component UIComponent) {
+    public synchronized boolean RegisterTarget(final Component UIComponent) {
         var matches = Targets.stream().filter((target) -> {
             return Objects.equals(target.getComponent(), UIComponent);
         }).count();
@@ -231,7 +241,7 @@ public class DragAndDropHelper implements DropTargetListener {
      * @return true if the component was Registered and was removed. false if
      * the component was not listed at all.
      */
-    public boolean unRegisterTarget(Component UIComponent) {
+    public synchronized boolean unRegisterTarget(Component UIComponent) {
         var matches = Targets.stream().filter((target) -> {
             return Objects.equals(target.getComponent(), UIComponent);
         });
@@ -240,7 +250,7 @@ public class DragAndDropHelper implements DropTargetListener {
             target.removeDropTargetListener(this);
             target.removeNotify();
             target.setActive(false);
-            change = change || Targets.remove(target);
+            change = Targets.remove(target) || change;
         }
         return change;
     }
@@ -330,7 +340,7 @@ public class DragAndDropHelper implements DropTargetListener {
         var flavors = dtde.getCurrentDataFlavors();
         DebugLogFlavors(flavors);
         FlavorHandler detected = null;
-        for (var flavorHandler : FlavorsListPriority) {
+        for (var flavorHandler : getHandlers()) {
             if (flavorHandler.canConsume(flavors)) {
                 detected = flavorHandler;
                 break;
@@ -344,8 +354,9 @@ public class DragAndDropHelper implements DropTargetListener {
         if (!LoggingHelper.RunningInDebugMode()) {
             return;
         }
-        if(flavors.length==0){
-             LoggingHelper.getLogger(LOGGERNAME+".debug").log(Level.INFO,"Edge case: there are no Data Flavors provided.");
+        if (flavors == null || flavors.length == 0) {
+            LoggingHelper.getLogger(LOGGERNAME+".debug").log(Level.INFO,"Edge case: there are no Data Flavors provided.");
+            return;
         }
         HashMap<String,LinkedHashSet<String>> flavorsNames = new HashMap<>();
         for (DataFlavor flavor : flavors) {
@@ -378,15 +389,15 @@ public class DragAndDropHelper implements DropTargetListener {
     private void logDropActionType(int dropAction) {
         var log = LoggingHelper.getLogger(LOGGERNAME);
         StringBuilder Loginfo = new StringBuilder();
-        if ((dropAction | DnDConstants.ACTION_LINK) == DnDConstants.ACTION_LINK) {
+        if ((dropAction & DnDConstants.ACTION_LINK) != 0) {
             Loginfo.append("Contains \"ACTION_LINK\"");
             Loginfo.append(" ");
         }
-        if ((dropAction | DnDConstants.ACTION_COPY) == DnDConstants.ACTION_COPY) {
+        if ((dropAction & DnDConstants.ACTION_COPY) != 0) {
             Loginfo.append("Contains \"ACTION_COPY\"");
             Loginfo.append(" ");
         }
-        if ((dropAction | DnDConstants.ACTION_MOVE) == DnDConstants.ACTION_MOVE) {
+        if ((dropAction & DnDConstants.ACTION_MOVE) != 0) {
             Loginfo.append("Contains \"ACTION_MOVE\"");
             Loginfo.append(" ");
         }
@@ -456,12 +467,12 @@ public class DragAndDropHelper implements DropTargetListener {
     private boolean processDrop(FlavorHandler detected, Transferable contents) {
         //first try to process using the detected if works. fine otherwise loop all flavors
         boolean bail = runDrop(detected, contents);
-        if (bail || FlavorsListPriority.size() == 1) {
+        if (bail) {
             return bail;
         }
         //if there are more handles. and the first one did not handle. then lets
         //process in the priority order minus the one we alredy handled.
-        for (FlavorHandler handler : FlavorsListPriority) {
+        for (FlavorHandler handler : getHandlers()) {
             if (Objects.equals(handler, detected)) {
                 continue;
             }
