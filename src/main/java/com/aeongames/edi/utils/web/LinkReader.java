@@ -17,10 +17,13 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 
 /**
  * reads the data of a link into memory. if the server reports the size and
@@ -33,6 +36,9 @@ import java.util.Objects;
  * it follows the redirections, also from http to https. but never from https to
  * http, as that is not safe. a link to a local file (file:) also works, but a
  * server cannot redirect to one.
+ * <p>
+ * to cancel a read, interrupt the thread that called it. the read ends and the
+ * connection closes, also if the server is silent.
  *
  * @author Eduardo Vindas
  */
@@ -88,6 +94,7 @@ public final class LinkReader {
      *
      * @param link the link to read
      * @return the complete data
+     * @throws ClosedByInterruptException if the thread was interrupted
      * @throws IOException if the server does not answer in time or answers with
      * an error, or if the data is not complete or too large
      */
@@ -101,14 +108,42 @@ public final class LinkReader {
      *
      * @param link the link to read
      * @param listener it is called once when the server answers, and then after
-     * each part of the data. the errors are not reported to it.
+     * each part of the data. it runs in the thread of the download, not in the
+     * one that called this method. the errors are not reported to it.
      * @return the complete data
+     * @throws ClosedByInterruptException if the thread was interrupted
      * @throws IOException if the server does not answer in time or answers with
      * an error, or if the data is not complete or too large
      */
     public byte[] read(URL link, ProgressListener listener) throws IOException {
         Objects.requireNonNull(listener, "the listener is null");
-        URLConnection connection = connect(Objects.requireNonNull(link, "the link is null"));
+        Objects.requireNonNull(link, "the link is null");
+        //a normal thread ignores the interruption while it waits for the server.
+        //a virtual one closes its connection.
+        var download = new FutureTask<>(() -> download(link, listener));
+        Thread.ofVirtual().name("LinkReader").start(download);
+        try {
+            return download.get();
+        } catch (InterruptedException ex) {
+            download.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new ClosedByInterruptException();
+        } catch (ExecutionException ex) {
+            switch (ex.getCause()) {
+                case IOException error ->
+                    throw error;
+                case RuntimeException error ->
+                    throw error;
+                case Error error ->
+                    throw error;
+                default ->
+                    throw new IOException(ex.getCause());
+            }
+        }
+    }
+
+    private byte[] download(URL link, ProgressListener listener) throws IOException {
+        URLConnection connection = connect(link);
         try {
             long expected = connection.getContentLengthLong();
             if (expected > maxSize) {
@@ -221,6 +256,9 @@ public final class LinkReader {
         @Override
         public int read(byte[] buffer, int offset, int length) throws IOException {
             int amount = super.read(buffer, offset, length);
+            if (Thread.currentThread().isInterrupted()) {
+                throw new ClosedByInterruptException();
+            }
             if (amount > 0) {
                 downloaded += amount;
                 listener.progress(downloaded, total);

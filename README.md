@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -41,7 +41,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.9</version>
+    <version>1.10</version>
 </dependency>
 ```
 
@@ -219,6 +219,8 @@ byte[] data = new LinkReader("MyProgram").read(link, (downloaded, total) ->
         System.out.println(downloaded + " of " + total));
 ```
 
+To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
+
 ### Wait for a signal
 
 ```java
@@ -251,7 +253,7 @@ System.out.println("Done");
 - It waits up to 15 seconds for the server, and reads up to 256 MB. Use the other constructor to change this.
 - Some servers do not send the size, and only close the connection at the end. If it closes too early, `LinkReader` cannot notice it. Check the data if it must be complete.
 - It follows redirections, also from http to https, but never from https to http.
-- The progress listener runs in the thread that called `read`, not in the Swing thread. It must be quick, because the download waits for it.
+- The progress listener runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.
