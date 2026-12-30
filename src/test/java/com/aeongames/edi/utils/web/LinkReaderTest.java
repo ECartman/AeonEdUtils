@@ -168,6 +168,14 @@ class LinkReaderTest {
     }
 
     @Test
+    void aFolderIsAnError(@TempDir Path folder) throws Exception {
+        Path inside = Files.createDirectory(folder.resolve("a folder"));
+        var error = assertThrows(IOException.class, () -> new LinkReader("test").read(inside.toUri().toURL()));
+        assertTrue(error.getMessage().contains("folder"), error.getMessage());
+        assertThrows(IOException.class, () -> new LinkReader("test").read(inside.resolve("missing").toUri().toURL()));
+    }
+
+    @Test
     void checksItsValues() {
         assertThrows(NullPointerException.class, () -> new LinkReader(null));
         assertThrows(IllegalArgumentException.class, () -> new LinkReader("test", 0, 1));

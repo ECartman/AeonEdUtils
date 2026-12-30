@@ -11,8 +11,13 @@ package com.aeongames.edi.utils.web;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 
 /**
@@ -20,7 +25,8 @@ import java.util.Objects;
  * data. if something is missing it is an error.
  * <p>
  * it follows the redirections, also from http to https. but never from https to
- * http, as that is not safe.
+ * http, as that is not safe. a link to a local file (file:) also works, but a
+ * server cannot redirect to one.
  *
  * @author Eduardo Vindas
  */
@@ -108,6 +114,9 @@ public final class LinkReader {
             connection.setConnectTimeout(timeout);
             connection.setReadTimeout(timeout);
             if (!(connection instanceof HttpURLConnection http)) {
+                if (isFolder(link)) {
+                    throw new IOException("The link is a folder");
+                }
                 return connection;
             }
             http.setRequestProperty("User-Agent", userAgent);
@@ -154,6 +163,21 @@ public final class LinkReader {
             throw new IOException("The server sent a secure link to one that is not secure");
         }
         return target;
+    }
+
+    /**
+     * for a folder, Java returns the names of its files as if they were the
+     * data.
+     */
+    private static boolean isFolder(URL link) {
+        if (!"file".equalsIgnoreCase(link.getProtocol())) {
+            return false;
+        }
+        try {
+            return Files.isDirectory(Path.of(new URI(link.toString().replace(" ", "%20"))));
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException ex) {
+            return false; //if it is not valid, the error comes when it is read.
+        }
     }
 
     private IOException tooLarge() {
