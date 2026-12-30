@@ -8,6 +8,7 @@
  */
 package com.aeongames.edi.utils.web;
 
+import com.aeongames.edi.utils.web.DownloadResult.Status;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,10 +18,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * reads the data of a link into memory. if the server reports the size and
@@ -33,6 +38,9 @@ import java.util.Objects;
  * it follows the redirections, also from http to https. but never from https to
  * http, as that is not safe. a link to a local file (file:) also works, but a
  * server cannot redirect to one.
+ * <p>
+ * to cancel a read, interrupt the thread that called it. the read ends and the
+ * connection closes, also if the server is silent.
  *
  * @author Eduardo Vindas
  */
@@ -88,11 +96,21 @@ public final class LinkReader {
      *
      * @param link the link to read
      * @return the complete data
+     * @throws ClosedByInterruptException if the thread was interrupted
      * @throws IOException if the server does not answer in time or answers with
      * an error, or if the data is not complete or too large
      */
     public byte[] read(URL link) throws IOException {
-        return read(link, (downloaded, total) -> {
+        return read(link, new ProgressListener() {
+            @Override
+            public void progress(long downloaded, long total) {
+                //nobody asked for it
+            }
+
+            @Override
+            public void finished(DownloadResult result) {
+                //the caller gets the data or the error
+            }
         });
     }
 
@@ -101,14 +119,101 @@ public final class LinkReader {
      *
      * @param link the link to read
      * @param listener it is called once when the server answers, and then after
-     * each part of the data. the errors are not reported to it.
+     * each part of the data. at the end, it also gets the result.
      * @return the complete data
+     * @throws ClosedByInterruptException if the thread was interrupted
      * @throws IOException if the server does not answer in time or answers with
      * an error, or if the data is not complete or too large
      */
     public byte[] read(URL link, ProgressListener listener) throws IOException {
         Objects.requireNonNull(listener, "the listener is null");
-        URLConnection connection = connect(Objects.requireNonNull(link, "the link is null"));
+        Objects.requireNonNull(link, "the link is null");
+        //a normal thread ignores the interruption while it waits for the server.
+        //a virtual one closes its connection.
+        var progress = new ProgressGate(listener);
+        var download = new FutureTask<>(() -> download(link, progress));
+        Thread.ofVirtual().name("LinkReader").start(download);
+        byte[] data;
+        try {
+            data = download.get();
+        } catch (InterruptedException ex) {
+            download.cancel(true);
+            var cancelled = new ClosedByInterruptException();
+            try {
+                progress.close();
+                notifyEnd(listener, new DownloadResult(Status.CANCELLED), cancelled);
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            throw cancelled;
+        } catch (ExecutionException ex) {
+            var result = new DownloadResult(Status.FAILED);
+            result.setError(ex.getCause());
+            notifyEnd(listener, result, ex.getCause());
+            switch (ex.getCause()) {
+                case IOException error ->
+                    throw error;
+                case RuntimeException error ->
+                    throw error;
+                case Error error ->
+                    throw error;
+                default ->
+                    throw new IOException(ex.getCause());
+            }
+        }
+        listener.finished(new DownloadResult(Status.COMPLETED));
+        return data;
+    }
+
+    /**
+     * an error of the listener must not hide the reason why the read ended.
+     */
+    private static void notifyEnd(ProgressListener listener, DownloadResult result, Throwable reason) {
+        try {
+            listener.finished(result);
+        } catch (RuntimeException ex) {
+            if (ex != reason) {
+                reason.addSuppressed(ex);
+            }
+        }
+    }
+
+    /**
+     * after it is closed, the listener does not get more progress. the download
+     * can still be running for a moment after it was cancelled.
+     */
+    private static final class ProgressGate {
+
+        private final ReentrantLock lock = new ReentrantLock();
+        private ProgressListener listener;
+
+        private ProgressGate(ProgressListener listener) {
+            this.listener = listener;
+        }
+
+        private void progress(long downloaded, long total) {
+            lock.lock();
+            try {
+                if (listener != null) {
+                    listener.progress(downloaded, total);
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private void close() {
+            lock.lock();
+            try {
+                listener = null;
+            } finally {
+                lock.unlock();
+            }
+        }
+    }
+
+    private byte[] download(URL link, ProgressGate listener) throws IOException {
+        URLConnection connection = connect(link);
         try {
             long expected = connection.getContentLengthLong();
             if (expected > maxSize) {
@@ -208,10 +313,10 @@ public final class LinkReader {
     private static final class ProgressStream extends FilterInputStream {
 
         private final long total;
-        private final ProgressListener listener;
+        private final ProgressGate listener;
         private long downloaded = 0;
 
-        private ProgressStream(InputStream source, long total, ProgressListener listener) {
+        private ProgressStream(InputStream source, long total, ProgressGate listener) {
             super(source);
             this.total = total;
             this.listener = listener;
@@ -221,6 +326,9 @@ public final class LinkReader {
         @Override
         public int read(byte[] buffer, int offset, int length) throws IOException {
             int amount = super.read(buffer, offset, length);
+            if (Thread.currentThread().isInterrupted()) {
+                throw new ClosedByInterruptException();
+            }
             if (amount > 0) {
                 downloaded += amount;
                 listener.progress(downloaded, total);

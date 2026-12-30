@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -41,7 +41,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.9</version>
+    <version>1.10</version>
 </dependency>
 ```
 
@@ -105,7 +105,8 @@ com.aeongames.edi.utils
 | Class | What it does |
 |---|---|
 | `LinkReader` | Reads the data of a link into memory. If the server sends the size and something is missing, it is an error |
-| `ProgressListener` | Gets the progress of `LinkReader` |
+| `ProgressListener` | Gets the progress of `LinkReader`, and how it ended |
+| `DownloadResult` | Tells if a download was completed, failed or was cancelled, and its error |
 
 ## Examples
 
@@ -212,12 +213,27 @@ try (var in = SkipInputStream.getWrappedStream(source, StandardCharsets.UTF_16LE
 byte[] data = new LinkReader("MyProgram").read(URI.create("https://example.com/photo.png").toURL());
 ```
 
-To show the progress, add a listener. `total` is -1 if the server does not send the size:
+To show the progress and how the download ended, add a listener. `total` is -1 if the server does not send the size:
 
 ```java
-byte[] data = new LinkReader("MyProgram").read(link, (downloaded, total) ->
-        System.out.println(downloaded + " of " + total));
+byte[] data = new LinkReader("MyProgram").read(link, new ProgressListener() {
+    @Override
+    public void progress(long downloaded, long total) {
+        System.out.println(downloaded + " of " + total);
+    }
+
+    @Override
+    public void finished(DownloadResult result) {
+        switch (result.getStatus()) {
+            case COMPLETED -> System.out.println("Done");
+            case CANCELLED -> System.out.println("Cancelled");
+            case FAILED -> System.out.println("Error: " + result.getError().getMessage());
+        }
+    }
+});
 ```
+
+To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
 
 ### Wait for a signal
 
@@ -251,7 +267,8 @@ System.out.println("Done");
 - It waits up to 15 seconds for the server, and reads up to 256 MB. Use the other constructor to change this.
 - Some servers do not send the size, and only close the connection at the end. If it closes too early, `LinkReader` cannot notice it. Check the data if it must be complete.
 - It follows redirections, also from http to https, but never from https to http.
-- The progress listener runs in the thread that called `read`, not in the Swing thread. It must be quick, because the download waits for it.
+- `progress` runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
+- `finished` is called only once, and there is no progress after it. It runs in the thread that called `read`, before it returns or throws.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.
