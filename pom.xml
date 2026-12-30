@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.8</version>
+    <version>1.9</version>
     <name>AeonEdUtils</name>
     <packaging>jar</packaging>
     <!--*************Properties****************** -->
