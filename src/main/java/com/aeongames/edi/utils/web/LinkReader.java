@@ -22,6 +22,8 @@ import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -147,6 +149,7 @@ public final class LinkReader {
             }
             throw cancelled;
         } catch (ExecutionException ex) {
+            addCaller(ex.getCause());
             var result = new DownloadResult(Status.FAILED);
             result.setError(ex.getCause());
             notifyEnd(listener, result, ex.getCause());
@@ -163,6 +166,19 @@ public final class LinkReader {
         }
         listener.finished(new DownloadResult(Status.COMPLETED));
         return data;
+    }
+
+    /**
+     * the error happened in the thread of the download. so its stack does not
+     * tell who called read. a line divides both threads.
+     */
+    private static void addCaller(Throwable error) {
+        var caller = new Throwable().getStackTrace();
+        var complete = new ArrayList<>(List.of(error.getStackTrace()));
+        complete.add(new StackTraceElement("-------- called by the thread", "", Thread.currentThread().getName(), -1));
+        //the first one is this method
+        complete.addAll(List.of(caller).subList(1, caller.length));
+        error.setStackTrace(complete.toArray(StackTraceElement[]::new));
     }
 
     /**

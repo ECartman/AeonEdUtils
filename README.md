@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.10 |
+| **Version** | 1.11 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -41,7 +41,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.10</version>
+    <version>1.11</version>
 </dependency>
 ```
 

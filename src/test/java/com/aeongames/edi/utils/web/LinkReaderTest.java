@@ -19,6 +19,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -207,5 +208,15 @@ class LinkReaderTest {
         assertThrows(NullPointerException.class, () -> new LinkReader(null));
         assertThrows(IllegalArgumentException.class, () -> new LinkReader("test", 0, 1));
         assertThrows(IllegalArgumentException.class, () -> new LinkReader("test", 1, 0));
+    }
+
+    @Test
+    void theStackOfAnErrorTellsWhoCalledIt() {
+        var error = assertThrows(IOException.class, () -> new LinkReader("Test").read(URI.create("file:///missing/file.png").toURL()));
+        var lines = Arrays.stream(error.getStackTrace()).map(StackTraceElement::toString).toList();
+        int divider = lines.indexOf("-------- called by the thread.(" + Thread.currentThread().getName() + ")");
+        assertTrue(divider > 0, lines::toString);
+        assertTrue(lines.subList(0, divider).stream().noneMatch(line -> line.contains("LinkReaderTest")), lines::toString);
+        assertTrue(lines.subList(divider, lines.size()).stream().anyMatch(line -> line.contains("LinkReaderTest")), lines::toString);
     }
 }
