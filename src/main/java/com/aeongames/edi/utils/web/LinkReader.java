@@ -31,9 +31,9 @@ public final class LinkReader {
      */
     public static final int DEFAULT_TIMEOUT = 15_000;
     /**
-     * the maximum size of the data, in bytes.
+     * the maximum size of the data, in bytes: 256 MB (256 * 1024 * 1024).
      */
-    public static final int DEFAULT_MAX_SIZE = 256 * 1024 * 1024;
+    public static final int DEFAULT_MAX_SIZE = 268_435_456;
     /**
      * the largest array that every Java can create, minus the byte that is used
      * to notice that the data is too large.
