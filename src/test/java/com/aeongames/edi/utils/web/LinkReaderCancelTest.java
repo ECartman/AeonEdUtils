@@ -103,7 +103,7 @@ class LinkReaderCancelTest {
         var reports = new AtomicInteger();
         var reader = new Thread(() -> {
             try {
-                new LinkReader("Test").read(link, (downloaded, total) -> reports.incrementAndGet());
+                new LinkReader("Test").read(link, new ProgressOnly((downloaded, total) -> reports.incrementAndGet()));
             } catch (IOException ex) {
                 error.set(ex);
             }
@@ -140,9 +140,9 @@ class LinkReaderCancelTest {
     void theErrorsOfTheListenerAreNotLost() throws Exception {
         var link = URI.create("http://127.0.0.1:" + server.getLocalPort() + "/size").toURL();
         var error = new IllegalStateException("test");
-        assertSame(error, assertThrows(IllegalStateException.class, () -> new LinkReader("Test").read(link, (downloaded, total) -> {
+        assertSame(error, assertThrows(IllegalStateException.class, () -> new LinkReader("Test").read(link, new ProgressOnly((downloaded, total) -> {
             throw error;
-        })));
+        }))));
         assertTrue(clientLeft.await(2, TimeUnit.SECONDS), "the connection is still open");
     }
 }

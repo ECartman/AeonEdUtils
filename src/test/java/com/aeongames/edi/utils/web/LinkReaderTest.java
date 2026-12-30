@@ -181,10 +181,10 @@ class LinkReaderTest {
     void reportsTheProgress(String path) throws IOException {
         var parts = new ArrayList<Long>();
         long size = path.equals("/nosize") ? -1 : path.equals("/empty") ? 0 : SIZE;
-        byte[] result = new LinkReader("test").read(url("http://127.0.0.1:" + server.getLocalPort() + path), (downloaded, total) -> {
+        byte[] result = new LinkReader("test").read(url("http://127.0.0.1:" + server.getLocalPort() + path), new ProgressOnly((downloaded, total) -> {
             assertEquals(size, total);
             parts.add(downloaded);
-        });
+        }));
         assertEquals(0, parts.get(0));
         assertEquals(result.length, parts.get(parts.size() - 1));
         assertEquals(parts.stream().distinct().sorted().toList(), parts);
@@ -195,9 +195,9 @@ class LinkReaderTest {
     void errorsAreNotReportedAsProgress() {
         var calls = new ArrayList<Long>();
         var link = "http://127.0.0.1:" + server.getLocalPort();
-        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/missing"), (downloaded, total) -> calls.add(downloaded)));
+        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/missing"), new ProgressOnly((downloaded, total) -> calls.add(downloaded))));
         assertEquals(List.of(), calls);
-        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/cut"), (downloaded, total) -> calls.add(downloaded)));
+        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/cut"), new ProgressOnly((downloaded, total) -> calls.add(downloaded))));
         assertEquals(SIZE / 2, calls.get(calls.size() - 1));
         assertThrows(NullPointerException.class, () -> new LinkReader("test").read(url(link + "/data"), null));
     }

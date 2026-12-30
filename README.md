@@ -106,6 +106,7 @@ com.aeongames.edi.utils
 |---|---|
 | `LinkReader` | Reads the data of a link into memory. If the server sends the size and something is missing, it is an error |
 | `ProgressListener` | Gets the progress of `LinkReader`, and how it ended |
+| `DownloadResult` | Tells if a download was completed, failed or was cancelled, and its error |
 
 ## Examples
 
@@ -212,16 +213,7 @@ try (var in = SkipInputStream.getWrappedStream(source, StandardCharsets.UTF_16LE
 byte[] data = new LinkReader("MyProgram").read(URI.create("https://example.com/photo.png").toURL());
 ```
 
-To show the progress, add a listener. `total` is -1 if the server does not send the size:
-
-```java
-byte[] data = new LinkReader("MyProgram").read(link, (downloaded, total) ->
-        System.out.println(downloaded + " of " + total));
-```
-
-To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
-
-The listener can also know how the download ended. Write only the methods that you need:
+To show the progress and how the download ended, add a listener. `total` is -1 if the server does not send the size:
 
 ```java
 byte[] data = new LinkReader("MyProgram").read(link, new ProgressListener() {
@@ -231,21 +223,17 @@ byte[] data = new LinkReader("MyProgram").read(link, new ProgressListener() {
     }
 
     @Override
-    public void finished(long size) {
-        System.out.println("Done: " + size + " bytes");
-    }
-
-    @Override
-    public void failed(Throwable error) {
-        System.out.println("Error: " + error.getMessage());
-    }
-
-    @Override
-    public void cancelled() {
-        System.out.println("Cancelled");
+    public void finished(DownloadResult result) {
+        switch (result.getStatus()) {
+            case COMPLETED -> System.out.println("Done");
+            case CANCELLED -> System.out.println("Cancelled");
+            case FAILED -> System.out.println("Error: " + result.getError().getMessage());
+        }
     }
 });
 ```
+
+To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
 
 ### Wait for a signal
 
@@ -280,7 +268,7 @@ System.out.println("Done");
 - Some servers do not send the size, and only close the connection at the end. If it closes too early, `LinkReader` cannot notice it. Check the data if it must be complete.
 - It follows redirections, also from http to https, but never from https to http.
 - `progress` runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
-- At the end, the listener gets only one of `finished`, `failed` and `cancelled`, and no progress after it. They run in the thread that called `read`, before it returns or throws.
+- `finished` is called only once, and there is no progress after it. It runs in the thread that called `read`, before it returns or throws.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.

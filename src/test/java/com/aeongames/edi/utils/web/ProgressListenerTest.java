@@ -9,6 +9,7 @@
  */
 package com.aeongames.edi.utils.web;
 
+import com.aeongames.edi.utils.web.DownloadResult.Status;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -74,10 +75,11 @@ class ProgressListenerTest {
 
     private static class Recorder implements ProgressListener {
 
-        final List<Object> ends = new CopyOnWriteArrayList<>();
+        final List<DownloadResult> ends = new CopyOnWriteArrayList<>();
         final List<Thread> threads = new CopyOnWriteArrayList<>();
         final CountDownLatch started = new CountDownLatch(1);
         volatile boolean progressAfterTheEnd = false;
+        volatile boolean canWait = false;
 
         @Override
         public void progress(long downloaded, long total) {
@@ -87,25 +89,20 @@ class ProgressListenerTest {
             }
         }
 
-        private void end(Object value) {
-            ends.add(value);
+        @Override
+        public void finished(DownloadResult result) {
+            canWait = !Thread.currentThread().isInterrupted();
+            ends.add(result);
             threads.add(Thread.currentThread());
         }
 
-        @Override
-        public void finished(long size) {
-            end(size);
-        }
-
-        @Override
-        public void failed(Throwable error) {
-            end(error);
-        }
-
-        @Override
-        public void cancelled() {
-            end("cancelled");
-            assertFalse(Thread.currentThread().isInterrupted(), "the listener could not wait for anything");
+        void check(DownloadResult.Status status, Throwable error, Thread thread) {
+            assertEquals(1, ends.size());
+            assertEquals(status, ends.getFirst().getStatus());
+            assertSame(error, ends.getFirst().getError());
+            assertEquals(List.of(thread), threads);
+            assertTrue(canWait, "the listener could not wait for anything");
+            assertFalse(progressAfterTheEnd);
         }
     }
 
@@ -113,15 +110,14 @@ class ProgressListenerTest {
     void itFinishes() throws Exception {
         var recorder = new Recorder();
         assertEquals(5, new LinkReader("Test").read(url("/good"), recorder).length);
-        assertEquals(List.of(5L), recorder.ends);
-        assertEquals(List.of(Thread.currentThread()), recorder.threads);
+        recorder.check(Status.COMPLETED, null, Thread.currentThread());
     }
 
     @Test
     void itFails() {
         var recorder = new Recorder();
         var error = assertThrows(IOException.class, () -> new LinkReader("Test").read(url("/missing"), recorder));
-        assertEquals(List.of(error), recorder.ends);
+        recorder.check(Status.FAILED, error, Thread.currentThread());
     }
 
     @RepeatedTest(20)
@@ -142,9 +138,7 @@ class ProgressListenerTest {
         reader.join(2_000);
         Thread.sleep(30);
         assertInstanceOf(ClosedByInterruptException.class, errors.getFirst());
-        assertEquals(List.of("cancelled"), recorder.ends);
-        assertEquals(List.of(reader), recorder.threads);
-        assertFalse(recorder.progressAfterTheEnd);
+        recorder.check(Status.CANCELLED, null, reader);
     }
 
     @Test
@@ -167,8 +161,8 @@ class ProgressListenerTest {
             }
 
             @Override
-            public void cancelled() {
-                events.add("cancelled");
+            public void finished(DownloadResult result) {
+                events.add(result.getStatus().toString());
             }
         })));
         reader.start();
@@ -176,7 +170,7 @@ class ProgressListenerTest {
         reader.interrupt();
         reader.join(3_000);
         Thread.sleep(400);
-        assertEquals(List.of("progress starts", "progress ends", "cancelled"), events);
+        assertEquals(List.of("progress starts", "progress ends", "CANCELLED"), events);
     }
 
     @Test
@@ -188,7 +182,7 @@ class ProgressListenerTest {
             }
 
             @Override
-            public void failed(Throwable error) {
+            public void finished(DownloadResult result) {
                 throw own;
             }
         }));

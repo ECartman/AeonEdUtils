@@ -8,6 +8,7 @@
  */
 package com.aeongames.edi.utils.web;
 
+import com.aeongames.edi.utils.web.DownloadResult.Status;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -100,7 +101,16 @@ public final class LinkReader {
      * an error, or if the data is not complete or too large
      */
     public byte[] read(URL link) throws IOException {
-        return read(link, (downloaded, total) -> {
+        return read(link, new ProgressListener() {
+            @Override
+            public void progress(long downloaded, long total) {
+                //nobody asked for it
+            }
+
+            @Override
+            public void finished(DownloadResult result) {
+                //the caller gets the data or the error
+            }
         });
     }
 
@@ -131,13 +141,15 @@ public final class LinkReader {
             var cancelled = new ClosedByInterruptException();
             try {
                 progress.close();
-                notifyEnd(listener::cancelled, cancelled);
+                notifyEnd(listener, new DownloadResult(Status.CANCELLED), cancelled);
             } finally {
                 Thread.currentThread().interrupt();
             }
             throw cancelled;
         } catch (ExecutionException ex) {
-            notifyEnd(() -> listener.failed(ex.getCause()), ex.getCause());
+            var result = new DownloadResult(Status.FAILED);
+            result.setError(ex.getCause());
+            notifyEnd(listener, result, ex.getCause());
             switch (ex.getCause()) {
                 case IOException error ->
                     throw error;
@@ -149,16 +161,16 @@ public final class LinkReader {
                     throw new IOException(ex.getCause());
             }
         }
-        listener.finished(data.length);
+        listener.finished(new DownloadResult(Status.COMPLETED));
         return data;
     }
 
     /**
      * an error of the listener must not hide the reason why the read ended.
      */
-    private static void notifyEnd(Runnable notification, Throwable reason) {
+    private static void notifyEnd(ProgressListener listener, DownloadResult result, Throwable reason) {
         try {
-            notification.run();
+            listener.finished(result);
         } catch (RuntimeException ex) {
             if (ex != reason) {
                 reason.addSuppressed(ex);
@@ -170,7 +182,7 @@ public final class LinkReader {
      * after it is closed, the listener does not get more progress. the download
      * can still be running for a moment after it was cancelled.
      */
-    private static final class ProgressGate implements ProgressListener {
+    private static final class ProgressGate {
 
         private final ReentrantLock lock = new ReentrantLock();
         private ProgressListener listener;
@@ -179,8 +191,7 @@ public final class LinkReader {
             this.listener = listener;
         }
 
-        @Override
-        public void progress(long downloaded, long total) {
+        private void progress(long downloaded, long total) {
             lock.lock();
             try {
                 if (listener != null) {
@@ -201,7 +212,7 @@ public final class LinkReader {
         }
     }
 
-    private byte[] download(URL link, ProgressListener listener) throws IOException {
+    private byte[] download(URL link, ProgressGate listener) throws IOException {
         URLConnection connection = connect(link);
         try {
             long expected = connection.getContentLengthLong();
@@ -302,10 +313,10 @@ public final class LinkReader {
     private static final class ProgressStream extends FilterInputStream {
 
         private final long total;
-        private final ProgressListener listener;
+        private final ProgressGate listener;
         private long downloaded = 0;
 
-        private ProgressStream(InputStream source, long total, ProgressListener listener) {
+        private ProgressStream(InputStream source, long total, ProgressGate listener) {
             super(source);
             this.total = total;
             this.listener = listener;
