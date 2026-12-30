@@ -104,7 +104,8 @@ com.aeongames.edi.utils
 
 | Class | What it does |
 |---|---|
-| `LinkReader` | Reads the complete data of a link into memory. If something is missing, it is an error |
+| `LinkReader` | Reads the data of a link into memory. If the server sends the size and something is missing, it is an error |
+| `ProgressListener` | Gets the progress of `LinkReader` |
 
 ## Examples
 
@@ -211,6 +212,13 @@ try (var in = SkipInputStream.getWrappedStream(source, StandardCharsets.UTF_16LE
 byte[] data = new LinkReader("MyProgram").read(URI.create("https://example.com/photo.png").toURL());
 ```
 
+To show the progress, add a listener. `total` is -1 if the server does not send the size:
+
+```java
+byte[] data = new LinkReader("MyProgram").read(link, (downloaded, total) ->
+        System.out.println(downloaded + " of " + total));
+```
+
 ### Wait for a signal
 
 ```java
@@ -241,7 +249,9 @@ System.out.println("Done");
 **Links**
 - `LinkReader` waits for the network. Do not call it from the Swing thread, or the window stops responding.
 - It waits up to 15 seconds for the server, and reads up to 256 MB. Use the other constructor to change this.
+- Some servers do not send the size, and only close the connection at the end. If it closes too early, `LinkReader` cannot notice it. Check the data if it must be complete.
 - It follows redirections, also from http to https, but never from https to http.
+- The progress listener runs in the thread that called `read`, not in the Swing thread. It must be quick, because the download waits for it.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.

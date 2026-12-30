@@ -19,6 +19,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -173,6 +174,32 @@ class LinkReaderTest {
         var error = assertThrows(IOException.class, () -> new LinkReader("test").read(inside.toUri().toURL()));
         assertTrue(error.getMessage().contains("folder"), error.getMessage());
         assertThrows(IOException.class, () -> new LinkReader("test").read(inside.resolve("missing").toUri().toURL()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/data", "/nosize", "/moved", "/empty"})
+    void reportsTheProgress(String path) throws IOException {
+        var parts = new ArrayList<Long>();
+        long size = path.equals("/nosize") ? -1 : path.equals("/empty") ? 0 : SIZE;
+        byte[] result = new LinkReader("test").read(url("http://127.0.0.1:" + server.getLocalPort() + path), (downloaded, total) -> {
+            assertEquals(size, total);
+            parts.add(downloaded);
+        });
+        assertEquals(0, parts.get(0));
+        assertEquals(result.length, parts.get(parts.size() - 1));
+        assertEquals(parts.stream().distinct().sorted().toList(), parts);
+        assertTrue(path.equals("/empty") || parts.size() > 2, "calls: " + parts.size());
+    }
+
+    @Test
+    void errorsAreNotReportedAsProgress() {
+        var calls = new ArrayList<Long>();
+        var link = "http://127.0.0.1:" + server.getLocalPort();
+        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/missing"), (downloaded, total) -> calls.add(downloaded)));
+        assertEquals(List.of(), calls);
+        assertThrows(IOException.class, () -> new LinkReader("test").read(url(link + "/cut"), (downloaded, total) -> calls.add(downloaded)));
+        assertEquals(SIZE / 2, calls.get(calls.size() - 1));
+        assertThrows(NullPointerException.class, () -> new LinkReader("test").read(url(link + "/data"), null));
     }
 
     @Test
