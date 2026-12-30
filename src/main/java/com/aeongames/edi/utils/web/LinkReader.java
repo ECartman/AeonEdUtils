@@ -23,8 +23,12 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * reads the complete data of a link into memory. the result is always the whole
- * data. if something is missing it is an error.
+ * reads the data of a link into memory. if the server reports the size and
+ * something is missing, it is an error.
+ * <p>
+ * some servers do not report the size, and close the connection at the end. if
+ * that connection closes too early, nobody can notice it here. so check the
+ * data if it must be complete.
  * <p>
  * it follows the redirections, also from http to https. but never from https to
  * http, as that is not safe. a link to a local file (file:) also works, but a
