@@ -8,7 +8,9 @@
  */
 package com.aeongames.edi.utils.web;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -86,6 +88,22 @@ public final class LinkReader {
      * an error, or if the data is not complete or too large
      */
     public byte[] read(URL link) throws IOException {
+        return read(link, (downloaded, total) -> {
+        });
+    }
+
+    /**
+     * the same as {@link #read(URL)}, but it also reports the progress.
+     *
+     * @param link the link to read
+     * @param listener it is called once when the server answers, and then after
+     * each part of the data. the errors are not reported to it.
+     * @return the complete data
+     * @throws IOException if the server does not answer in time or answers with
+     * an error, or if the data is not complete or too large
+     */
+    public byte[] read(URL link, ProgressListener listener) throws IOException {
+        Objects.requireNonNull(listener, "the listener is null");
         URLConnection connection = connect(Objects.requireNonNull(link, "the link is null"));
         try {
             long expected = connection.getContentLengthLong();
@@ -93,7 +111,7 @@ public final class LinkReader {
                 throw tooLarge();
             }
             byte[] data;
-            try (var stream = connection.getInputStream()) {
+            try (var stream = new ProgressStream(connection.getInputStream(), expected, listener)) {
                 data = stream.readNBytes(maxSize + 1);
             }
             if (data.length > maxSize) {
@@ -177,6 +195,33 @@ public final class LinkReader {
             return Files.isDirectory(Path.of(new URI(link.toString().replace(" ", "%20"))));
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException ex) {
             return false; //if it is not valid, the error comes when it is read.
+        }
+    }
+
+    /**
+     * reports the data that passes through it.
+     */
+    private static final class ProgressStream extends FilterInputStream {
+
+        private final long total;
+        private final ProgressListener listener;
+        private long downloaded = 0;
+
+        private ProgressStream(InputStream source, long total, ProgressListener listener) {
+            super(source);
+            this.total = total;
+            this.listener = listener;
+            listener.progress(0, total);
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int amount = super.read(buffer, offset, length);
+            if (amount > 0) {
+                downloaded += amount;
+                listener.progress(downloaded, total);
+            }
+            return amount;
         }
     }
 
