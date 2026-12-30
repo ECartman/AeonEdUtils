@@ -1,12 +1,12 @@
 # AeonEdUtils
 
-**AeonEdUtils** is a Java library with shared classes for desktop applications: it watches the clipboard, handles drag and drop, writes log files, and has helpers for errors, bytes and threads.
+**AeonEdUtils** is a Java library with shared classes for desktop applications: it watches the clipboard, handles drag and drop, writes log files, reads links, and has helpers for errors, bytes and threads.
 
 | | |
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.8 |
+| **Version** | 1.9 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -41,7 +41,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.8</version>
+    <version>1.9</version>
 </dependency>
 ```
 
@@ -62,7 +62,8 @@ com.aeongames.edi.utils
 │   ├── clipboard    Watch the clipboard
 │   └── dnd          Drag and drop
 ├── error            Logging and error details
-└── threading        Wait for a signal, ask a task to stop
+├── threading        Wait for a signal, ask a task to stop
+└── web              Read the data of a link
 ```
 
 ### `datatransfer`
@@ -98,6 +99,12 @@ com.aeongames.edi.utils
 |---|---|
 | `SignalWaiter` | Makes threads wait until another thread gives the signal |
 | `StopSignalProvider` | Tells a long task that it must stop |
+
+### `web`
+
+| Class | What it does |
+|---|---|
+| `LinkReader` | Reads the complete data of a link into memory. If something is missing, it is an error |
 
 ## Examples
 
@@ -198,6 +205,12 @@ try (var in = SkipInputStream.getWrappedStream(source, StandardCharsets.UTF_16LE
 }
 ```
 
+### Read a link
+
+```java
+byte[] data = new LinkReader("MyProgram").read(URI.create("https://example.com/photo.png").toURL());
+```
+
 ### Wait for a signal
 
 ```java
@@ -224,6 +237,11 @@ System.out.println("Done");
 
 **Drag and drop**
 - Your handlers normally run in the Swing thread. Do long work in another thread, or the window stops responding.
+
+**Links**
+- `LinkReader` waits for the network. Do not call it from the Swing thread, or the window stops responding.
+- It waits up to 15 seconds for the server, and reads up to 256 MB. Use the other constructor to change this.
+- It follows redirections, also from http to https, but never from https to http.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.

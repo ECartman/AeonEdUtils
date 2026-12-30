@@ -1,0 +1,168 @@
+/* 
+ *  Copyright © 2026 Eduardo Vindas Cordoba.
+ *  
+ *  This Source Code Form is subject to the terms of the Mozilla Public
+ *  License, v. 2.0. If a copy of the MPL was not distributed with this
+ *  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * 
+ */
+package com.aeongames.edi.utils.web;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLConnection;
+import java.util.Objects;
+
+/**
+ * reads the complete data of a link into memory. the result is always the whole
+ * data. if something is missing it is an error.
+ * <p>
+ * it follows the redirections, also from http to https. but never from https to
+ * http, as that is not safe.
+ *
+ * @author Eduardo Vindas
+ */
+public final class LinkReader {
+
+    /**
+     * the time to wait for the server, in milliseconds.
+     */
+    public static final int DEFAULT_TIMEOUT = 15_000;
+    /**
+     * the maximum size of the data, in bytes: 256 MB (256 * 1024 * 1024).
+     */
+    public static final int DEFAULT_MAX_SIZE = 268_435_456;
+    /**
+     * the largest array that every Java can create, minus the byte that is used
+     * to notice that the data is too large.
+     */
+    private static final int LARGEST_ARRAY = Integer.MAX_VALUE - 9;
+    private static final int MAX_REDIRECTIONS = 5;
+
+    private final String userAgent;
+    private final int timeout;
+    private final int maxSize;
+
+    /**
+     * @param programName the name that the server gets. many servers do not
+     * accept the default name of Java.
+     */
+    public LinkReader(String programName) {
+        this(programName, DEFAULT_TIMEOUT, DEFAULT_MAX_SIZE);
+    }
+
+    /**
+     * @param programName the name that the server gets. many servers do not
+     * accept the default name of Java.
+     * @param timeout the milliseconds to wait for the connection, and for each
+     * part of the data. it is not the limit of the whole download.
+     * @param maxSize the maximum size of the data, in bytes.
+     */
+    public LinkReader(String programName, int timeout, int maxSize) {
+        Objects.requireNonNull(programName, "the program name is null");
+        if (timeout <= 0 || maxSize <= 0) {
+            throw new IllegalArgumentException("the timeout and the maximum size must be more than 0");
+        }
+        this.userAgent = "Mozilla/5.0 (compatible; " + programName + ")";
+        this.timeout = timeout;
+        this.maxSize = Math.min(maxSize, LARGEST_ARRAY);
+    }
+
+    /**
+     * reads the link. this method waits for the network, so do not call it from
+     * the thread of the window.
+     *
+     * @param link the link to read
+     * @return the complete data
+     * @throws IOException if the server does not answer in time or answers with
+     * an error, or if the data is not complete or too large
+     */
+    public byte[] read(URL link) throws IOException {
+        URLConnection connection = connect(Objects.requireNonNull(link, "the link is null"));
+        try {
+            long expected = connection.getContentLengthLong();
+            if (expected > maxSize) {
+                throw tooLarge();
+            }
+            byte[] data;
+            try (var stream = connection.getInputStream()) {
+                data = stream.readNBytes(maxSize + 1);
+            }
+            if (data.length > maxSize) {
+                throw tooLarge();
+            }
+            if (expected >= 0 && data.length < expected) {
+                throw new IOException(String.format("The connection was closed before the end: %d of %d bytes", data.length, expected));
+            }
+            return data;
+        } finally {
+            disconnect(connection);
+        }
+    }
+
+    private URLConnection connect(URL link) throws IOException {
+        for (int i = 0; i <= MAX_REDIRECTIONS; i++) {
+            URLConnection connection = link.openConnection();
+            connection.setConnectTimeout(timeout);
+            connection.setReadTimeout(timeout);
+            if (!(connection instanceof HttpURLConnection http)) {
+                return connection;
+            }
+            http.setRequestProperty("User-Agent", userAgent);
+            http.setInstanceFollowRedirects(false);
+            boolean connected = false;
+            try {
+                int response = http.getResponseCode();
+                String location = http.getHeaderField("Location");
+                if (response / 100 == 2) {
+                    connected = true;
+                    return http;
+                } else if (response / 100 != 3 || location == null) {
+                    throw new IOException("The server answered with the error " + response);
+                }
+                link = redirect(link, location);
+            } finally {
+                if (!connected) {
+                    http.disconnect();
+                }
+            }
+        }
+        throw new IOException("The link has too many redirections");
+    }
+
+    /**
+     * @param from the link that was read
+     * @param location the new location, it can be relative
+     * @return the new link
+     * @throws IOException if the new location is not valid or not safe
+     */
+    @SuppressWarnings("deprecation") //URI does not accept some links that the servers use.
+    static URL redirect(URL from, String location) throws IOException {
+        URL target;
+        try {
+            target = new URL(from, location);
+        } catch (MalformedURLException ex) {
+            throw new IOException("The server sent a location that is not valid", ex);
+        }
+        boolean isSecure = "https".equalsIgnoreCase(target.getProtocol());
+        if (!isSecure && !"http".equalsIgnoreCase(target.getProtocol())) {
+            throw new IOException("The server sent a location that is not a web link");
+        }
+        if (!isSecure && "https".equalsIgnoreCase(from.getProtocol())) {
+            throw new IOException("The server sent a secure link to one that is not secure");
+        }
+        return target;
+    }
+
+    private IOException tooLarge() {
+        return new IOException(String.format("The data is larger than the limit of %d bytes", maxSize));
+    }
+
+    private static void disconnect(URLConnection connection) {
+        if (connection instanceof HttpURLConnection http) {
+            http.disconnect();
+        }
+    }
+}
