@@ -105,7 +105,7 @@ com.aeongames.edi.utils
 | Class | What it does |
 |---|---|
 | `LinkReader` | Reads the data of a link into memory. If the server sends the size and something is missing, it is an error |
-| `ProgressListener` | Gets the progress of `LinkReader` |
+| `ProgressListener` | Gets the progress of `LinkReader`, and how it ended |
 
 ## Examples
 
@@ -221,6 +221,32 @@ byte[] data = new LinkReader("MyProgram").read(link, (downloaded, total) ->
 
 To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
 
+The listener can also know how the download ended. Write only the methods that you need:
+
+```java
+byte[] data = new LinkReader("MyProgram").read(link, new ProgressListener() {
+    @Override
+    public void progress(long downloaded, long total) {
+        System.out.println(downloaded + " of " + total);
+    }
+
+    @Override
+    public void finished(long size) {
+        System.out.println("Done: " + size + " bytes");
+    }
+
+    @Override
+    public void failed(Throwable error) {
+        System.out.println("Error: " + error.getMessage());
+    }
+
+    @Override
+    public void cancelled() {
+        System.out.println("Cancelled");
+    }
+});
+```
+
 ### Wait for a signal
 
 ```java
@@ -253,7 +279,8 @@ System.out.println("Done");
 - It waits up to 15 seconds for the server, and reads up to 256 MB. Use the other constructor to change this.
 - Some servers do not send the size, and only close the connection at the end. If it closes too early, `LinkReader` cannot notice it. Check the data if it must be complete.
 - It follows redirections, also from http to https, but never from https to http.
-- The progress listener runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
+- `progress` runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
+- At the end, the listener gets only one of `finished`, `failed` and `cancelled`, and no progress after it. They run in the thread that called `read`, before it returns or throws.
 
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.

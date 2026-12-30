@@ -10,7 +10,12 @@
 package com.aeongames.edi.utils.web;
 
 /**
- * gets the progress of a download.
+ * gets the progress of a download, and how it ended.
+ * <p>
+ * at the end, only one of {@link #finished}, {@link #failed} and
+ * {@link #cancelled} is called, and only once. there is no progress after it.
+ * these three run in the thread that called read, before read returns or throws.
+ * you only need to write the ones that you use.
  *
  * @see LinkReader#read(java.net.URL, ProgressListener)
  * @author Eduardo Vindas
@@ -27,4 +32,27 @@ public interface ProgressListener {
      * @param total the size of the data in bytes, or -1 if it is not known
      */
     void progress(long downloaded, long total);
+
+    /**
+     * all the data was read.
+     *
+     * @param size the size of the data in bytes
+     */
+    default void finished(long size) {
+    }
+
+    /**
+     * the data could not be read.
+     *
+     * @param error the same error that read throws
+     */
+    default void failed(Throwable error) {
+    }
+
+    /**
+     * the thread that called read was interrupted, for example because the user
+     * cancelled the download.
+     */
+    default void cancelled() {
+    }
 }

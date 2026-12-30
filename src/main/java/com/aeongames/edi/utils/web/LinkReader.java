@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * reads the data of a link into memory. if the server reports the size and
@@ -108,8 +109,7 @@ public final class LinkReader {
      *
      * @param link the link to read
      * @param listener it is called once when the server answers, and then after
-     * each part of the data. it runs in the thread of the download, not in the
-     * one that called this method. the errors are not reported to it.
+     * each part of the data. at the end, it also gets the result.
      * @return the complete data
      * @throws ClosedByInterruptException if the thread was interrupted
      * @throws IOException if the server does not answer in time or answers with
@@ -120,15 +120,24 @@ public final class LinkReader {
         Objects.requireNonNull(link, "the link is null");
         //a normal thread ignores the interruption while it waits for the server.
         //a virtual one closes its connection.
-        var download = new FutureTask<>(() -> download(link, listener));
+        var progress = new ProgressGate(listener);
+        var download = new FutureTask<>(() -> download(link, progress));
         Thread.ofVirtual().name("LinkReader").start(download);
+        byte[] data;
         try {
-            return download.get();
+            data = download.get();
         } catch (InterruptedException ex) {
             download.cancel(true);
-            Thread.currentThread().interrupt();
-            throw new ClosedByInterruptException();
+            var cancelled = new ClosedByInterruptException();
+            try {
+                progress.close();
+                notifyEnd(listener::cancelled, cancelled);
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            throw cancelled;
         } catch (ExecutionException ex) {
+            notifyEnd(() -> listener.failed(ex.getCause()), ex.getCause());
             switch (ex.getCause()) {
                 case IOException error ->
                     throw error;
@@ -138,6 +147,56 @@ public final class LinkReader {
                     throw error;
                 default ->
                     throw new IOException(ex.getCause());
+            }
+        }
+        listener.finished(data.length);
+        return data;
+    }
+
+    /**
+     * an error of the listener must not hide the reason why the read ended.
+     */
+    private static void notifyEnd(Runnable notification, Throwable reason) {
+        try {
+            notification.run();
+        } catch (RuntimeException ex) {
+            if (ex != reason) {
+                reason.addSuppressed(ex);
+            }
+        }
+    }
+
+    /**
+     * after it is closed, the listener does not get more progress. the download
+     * can still be running for a moment after it was cancelled.
+     */
+    private static final class ProgressGate implements ProgressListener {
+
+        private final ReentrantLock lock = new ReentrantLock();
+        private ProgressListener listener;
+
+        private ProgressGate(ProgressListener listener) {
+            this.listener = listener;
+        }
+
+        @Override
+        public void progress(long downloaded, long total) {
+            lock.lock();
+            try {
+                if (listener != null) {
+                    listener.progress(downloaded, total);
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private void close() {
+            lock.lock();
+            try {
+                listener = null;
+            } finally {
+                lock.unlock();
             }
         }
     }
