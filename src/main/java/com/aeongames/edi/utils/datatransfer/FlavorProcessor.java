@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba.
+ *  Copyright © 2025-2026 Eduardo Vindas Cordoba.
  *  
  *  This Source Code Form is subject to the terms of the Mozilla Public
  *  License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -13,9 +13,7 @@ import java.awt.datatransfer.Transferable;
 import com.aeongames.edi.utils.threading.StopSignalProvider;
 
 /**
- * A functional Interface that extends EventListener. as the implementation is
- * intended to listen to be called to "Process" the information from a clipboard
- * for the flavor provided.
+ * The code that handles the data of the clipboard or of a drop.
  *
  * @author Eduardo Vindas C
  */
@@ -23,25 +21,19 @@ import com.aeongames.edi.utils.threading.StopSignalProvider;
 public interface FlavorProcessor extends EventListener {
 
     /**
-     * note if this function is called by {@link FlavorHandler} the flavor check
-     * is already performed.also assume that
-     * {@code transferData}.isDataFlavorSupported({@code flavor}) will be
-     * true.this function should make the assumption that non of the parameters
-     * are null the implementation should focus on the following task:
-     * Processing the flavor and the Transfer data.periodically (before and
-     * after) check if stopProvider has requested the function to stop
-     * processing data.and return a boolean indicating whenever or not it
-     * successfully handled the clipboard content.
+     * Handles the data. {@link FlavorHandler} calls it only if the data has
+     * this type, and no parameter is null.
+     * <p>
+     * If it needs a long time, it must check stopProvider from time to time,
+     * and return if it has to stop.
      *
-     * @param flavor the expected flavor to handle by this method
-     * @param transferData the Transferable object to handle
-     * @param stopProvider a functional interface that should be used to check
-     * if this function should stop processing data and return.
-     * @return true if the flavor was handled successfully, false otherwise (or
-     * if unable or not supported)
-     * @throws DataTransferException if a error happens while Reading the data
-     * from {@code transferData} due the Clipboard Was busy. or in used by other
-     * process
+     * @param flavor the type of data to read.
+     * @param transferData the data.
+     * @param stopProvider tells if this function must stop and return.
+     * @return true if the data was handled. If it is false, the next handler is
+     * called.
+     * @throws DataTransferException if the data cannot be read, for example
+     * because another program is using it.
      */
     public boolean handleFlavor(DataFlavor flavor, StopSignalProvider stopProvider, Transferable transferData) throws DataTransferException;
 }

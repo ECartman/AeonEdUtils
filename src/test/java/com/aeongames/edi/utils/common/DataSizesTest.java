@@ -17,11 +17,17 @@ class DataSizesTest {
     @Test
     void eachSizeIsBiggerThanTheNext() {
         var sizes = DataSizes.values();
-        assertEquals(1, DataSizes.bytee.size());
+        assertEquals(1, DataSizes.Byte.size());
         assertEquals("KB", DataSizes.Kilobyte.getSuffix());
         for (int i = 0; i < sizes.length - 1; i++) {
             assertEquals(1024, sizes[i].size() / sizes[i + 1].size());
             assertEquals(1000, sizes[i].getNumericSize() / sizes[i + 1].getNumericSize());
         }
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void theOldNameOfTheByteStillWorks() {
+        assertSame(DataSizes.Byte, DataSizes.bytee);
     }
 }

@@ -13,17 +13,19 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 /**
- * error Wrapper to be used to communicate to UI
+ * Holds a title, a message and the stack of an error, ready to show to the
+ * user.
+ *
  * @author Eduardo Vindas cartman aeongames
  */
 public class ErrorData {
 
-    private final String ErrorTittle;
+    private final String ErrorTitle;
     private final String ErrorMessage;
     private final Throwable error;
 
     /**
-     * the message of the error, or of its cause, or a default text.
+     * Returns the message of the error, or of its cause, or a default text.
      */
     private static String findMessage(Throwable error) {
         if (error.getMessage() != null) {
@@ -32,59 +34,95 @@ public class ErrorData {
         if (error.getCause() != null && error.getCause().getMessage() != null) {
             return error.getCause().getMessage();
         }
-        return "Error during Execution";
+        return "Error during the execution";
     }
 
+    /**
+     * Creates the data with the default title and the message of the error.
+     *
+     * @param error the error. It cannot be null.
+     */
     public ErrorData(Throwable error) {
-        error = Objects.requireNonNull(error, "the error cannot be null");
-        ErrorTittle = "Error on Execution";
+        error = Objects.requireNonNull(error, "The error cannot be null");
+        ErrorTitle = "Error during the execution";
         ErrorMessage = findMessage(error);
         this.error = error;
     }
 
-    public ErrorData(String title, String Message, Throwable err) {
-        error = Objects.requireNonNull(err, "the error cannot be null");
-        title = Objects.requireNonNullElse(title, "Error on Execution");
-        ErrorTittle = title.strip().equals("") ? "Error on Execution" : title;
-        if (Message != null && !Message.strip().equals("")) {
-            ErrorMessage = Message;
-        } else if (error != null) {
-            ErrorMessage = findMessage(error);
-        } else {
-            ErrorMessage = "Error on the Application, details are not provided.";
-        }
-    }
-
-    public ErrorData(String Message, Throwable err) {
-        error = Objects.requireNonNull(err, "the error cannot be null");
-        ErrorTittle = "Error on Execution";
-        if (Message != null && !Message.strip().equals("")) {
-            ErrorMessage = Message;
-        } else if (error != null) {
-            ErrorMessage = findMessage(error);
-        } else {
-            ErrorMessage = "Error on the Application, details are not provided.";
-        }
-    }
-
     /**
-     * @return the ErrorTittle
+     * Creates the data with a title and a message.
+     *
+     * @param title the title. If it is null or blank, the default title is
+     * used.
+     * @param Message the message. If it is null or blank, the message of the
+     * error is used.
+     * @param err the error. It cannot be null.
      */
-    public String getErrorTittle() {
-        return ErrorTittle;
+    public ErrorData(String title, String Message, Throwable err) {
+        error = Objects.requireNonNull(err, "The error cannot be null");
+        title = Objects.requireNonNullElse(title, "Error during the execution");
+        ErrorTitle = title.strip().equals("") ? "Error during the execution" : title;
+        if (Message != null && !Message.strip().equals("")) {
+            ErrorMessage = Message;
+        } else if (error != null) {
+            ErrorMessage = findMessage(error);
+        } else {
+            ErrorMessage = "Error in the application. There are no details.";
+        }
     }
 
     /**
-     * @return the ErrorMessage
+     * Creates the data with the default title.
+     *
+     * @param Message the message. If it is null or blank, the message of the
+     * error is used.
+     * @param err the error. It cannot be null.
+     */
+    public ErrorData(String Message, Throwable err) {
+        error = Objects.requireNonNull(err, "The error cannot be null");
+        ErrorTitle = "Error during the execution";
+        if (Message != null && !Message.strip().equals("")) {
+            ErrorMessage = Message;
+        } else if (error != null) {
+            ErrorMessage = findMessage(error);
+        } else {
+            ErrorMessage = "Error in the application. There are no details.";
+        }
+    }
+
+    /**
+     * Returns the title.
+     *
+     * @return the title. It is never null or blank.
+     */
+    public String getErrorTitle() {
+        return ErrorTitle;
+    }
+
+    /**
+     * Returns the title.
+     *
+     * @return the title.
+     * @deprecated the name has a mistake. Use {@link #getErrorTitle()}.
+     */
+    @Deprecated(since = "1.13")
+    public String getErrorTittle() {
+        return getErrorTitle();
+    }
+
+    /**
+     * Returns the message.
+     *
+     * @return the message. It is never null.
      */
     public String getErrorMessage() {
         return ErrorMessage;
     }
 
     /**
-     * builds and returns a String representation of the stack when the error 
-     * was captured. 
-     * @return a String with the output from the Error.
+     * Returns the stack of the error as text.
+     *
+     * @return the text of the stack.
      * @see Throwable#printStackTrace(java.io.PrintWriter)
      */
     public String getErrorStack() {
@@ -92,11 +130,10 @@ public class ErrorData {
     }
 
     /**
-     * builds and returns a String representation of the stack when the error
-     * was captured.
+     * Returns the stack of any error as text.
      *
-     * @param Error the error to get the string stack trace from.
-     * @return a String with the output from the Error.
+     * @param Error the error. It cannot be null.
+     * @return the text of the stack.
      * @see Throwable#printStackTrace(java.io.PrintWriter)
      */
     public static final String getStackStringForError(Throwable Error) {
@@ -104,7 +141,7 @@ public class ErrorData {
         try (StringWriter writer = new StringWriter()) {
             try (PrintWriter out = new PrintWriter(writer)) {
                 Error.printStackTrace(out);
-                //out.flush(); //StringWritter flush does nothing.
+                //flush is not needed, because StringWriter does nothing with it.
                 ErrorStackString = writer.toString();
             }
         } catch (IOException e) {

@@ -18,75 +18,84 @@ import java.util.Base64;
 import java.util.Objects;
 
 /**
- * a class that defines a Input stream that skip a certain amount of bytes when
- * reading from it. this is useful so for example we read data that is formatted
- * in UTF 16 or UTF 32 and we want to read them AS IF it were ANSI or UTF-8.
- * thus we "skip" part of the bytes from the stream
+ * Reads UTF-16 or UTF-32 text as one byte for each character. The other bytes
+ * are skipped, so it is only for text whose characters fit in one byte, like
+ * Base64.
  *
  * @author Eduardo Vindas
  */
 public class SkipInputStream extends InputStream {
 
     /**
-     * the most characters to read at once.
+     * The maximum number of characters to read at once.
      */
     private static final int MAX_CHARACTERS = 16 * 1024;
     /**
-     * the character set to assume we will be working with.
+     * The character set of the text.
      */
     private final transient Charset DataCharset;
     /**
-     * order of bytes
+     * True if the highest byte of each character is the first one.
      */
-    private transient boolean isbigEdian;
+    private transient boolean isBigEndian;
     /**
-     * bytes per character
+     * The bytes of each character.
      */
     private final transient int BytesperData;
     /**
-     * the underline stream to handle.
+     * The stream with the text.
      */
     private final InputStream wrappedstream;
     /**
-     * if the start of the stream was already checked for a byte order mark.
+     * True if the start of the stream was already checked for a byte order
+     * mark.
      */
     private boolean started = false;
     /**
-     * the first character, if it was read while looking for the byte order mark.
+     * The first character, if it was read while looking for the byte order
+     * mark.
      */
     private byte[] pending = {};
+    /**
+     * The values of started and pending when {@link #mark(int)} was called.
+     */
     private boolean markedStarted = false;
     private byte[] markedPending = pending;
 
     /**
-     * a static function that can be called to Wrap on several other input streams
-     * specifically.  
-     * (MessageDigestStream(base64Decoder(SkipInputStream(toWrap))))
-     * 
-     * @param toWrap the stream to wrap
-     * @param charEncoding the encoding to use for the SkipInputStream
-     * @param diggester the digester algorith to use to wrap the SkipInputStream to calculate the digested signature
-     * @return DigestInputStream that wraps a base64Stream that wraps the SkipInputStream that wraps the toWrap stream
+     * Creates a stream that decodes Base64 text, and calculates the digest of
+     * the decoded data at the same time.
+     *
+     * @param toWrap the stream with the text.
+     * @param charEncoding the character set of the text.
+     * @param digester calculates the digest. It is not reset here, so it must
+     * be new or already reset.
+     * @return the stream with the decoded data.
      */
-    public static final DigestInputStream getWrappedStream(InputStream toWrap, Charset charEncoding, MessageDigest diggester) {
+    public static final DigestInputStream getWrappedStream(InputStream toWrap, Charset charEncoding, MessageDigest digester) {
         var base64Decoded = Base64.getDecoder()
                 .wrap(new SkipInputStream(toWrap, charEncoding));
-        //diggester.reset();//the caller need to ensure this 
-        DigestInputStream digestStream = new DigestInputStream(base64Decoded, diggester);
-        //digestStream.on(true);//the caller need to ensure this 
+        DigestInputStream digestStream = new DigestInputStream(base64Decoded, digester);
         return digestStream;
     }
 
+    /**
+     * Creates the stream.
+     *
+     * @param IS the stream with the text.
+     * @param charset the character set of the text.
+     */
     public SkipInputStream(InputStream IS, Charset charset) {
         wrappedstream = IS;
-        // the average size is wrong for charsets where only some characters use more bytes
+        //The average size is wrong for the character sets where only some characters use more bytes.
         BytesperData = "AA".getBytes(charset).length - "A".getBytes(charset).length;
         DataCharset = charset;
-        isbigEdian = CharsetCompatibilityChecker.RemoveBOM(DataCharset, String.valueOf('A').getBytes(charset));
+        isBigEndian = CharsetCompatibilityChecker.RemoveBOM(DataCharset, String.valueOf('A').getBytes(charset));
     }
 
     /**
-     * the byte order mark is not part of the text, and it gives the real order.
+     * Reads the byte order mark, if there is one. It is not part of the text,
+     * and it tells the real order of the bytes.
      */
     private void readByteOrderMark() throws IOException {
         if (started) {
@@ -101,47 +110,65 @@ public class SkipInputStream extends InputStream {
         mark[BytesperData - 2] = (byte) 0xFE;
         mark[BytesperData - 1] = (byte) 0xFF;
         if (Arrays.equals(first, mark)) {
-            isbigEdian = true;
+            isBigEndian = true;
         } else if (Arrays.equals(first, ByteUtils.reverse(mark))) {
-            isbigEdian = false;
+            isBigEndian = false;
         } else {
             pending = first;
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public int read() throws IOException {
         var data = new byte[1];
         return read(data, 0, 1) == -1 ? -1 : data[0] & 0xFF;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return the amount of characters, not of bytes.
+     */
     @Override
     public int available() throws IOException {
         return (pending.length + wrappedstream.available()) / BytesperData;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void close() throws IOException {
         wrappedstream.close();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean markSupported() {
         return wrappedstream.markSupported();
     }
 
     /**
-     * fails due this class is not to be cloned.
+     * Always fails, because a stream cannot be cloned.
      *
-     * @return nothing
-     * @throws CloneNotSupportedException always as this class is not allowed to
-     * be cloned.
+     * @return nothing.
+     * @throws CloneNotSupportedException always.
      */
     @Override
     protected Object clone() throws CloneNotSupportedException {
-        throw new CloneNotSupportedException("not allowed");
+        throw new CloneNotSupportedException("A stream cannot be cloned");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @param readlimit the amount of characters, not of bytes.
+     */
     @Override
     public void mark(int readlimit) {
         wrappedstream.mark((int) Math.min(Integer.MAX_VALUE, (readlimit + 1L) * BytesperData));
@@ -149,6 +176,9 @@ public class SkipInputStream extends InputStream {
         markedPending = pending;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void reset() throws IOException {
         wrappedstream.reset();
@@ -157,9 +187,10 @@ public class SkipInputStream extends InputStream {
     }
 
     /**
-     * reads one byte for each character.
+     * Reads one byte for each character.
      *
-     * @return the amount of characters read, or -1 at the end of the stream
+     * @return the amount of characters that were read, or -1 at the end of the
+     * stream.
      */
     @Override
     public int read(byte[] b, int off, int len) throws IOException {
@@ -177,14 +208,15 @@ public class SkipInputStream extends InputStream {
         }
         results += readRestOfCharacter(Buffer, results, results);
         int characters = 0;
-        for (int index = isbigEdian ? BytesperData - 1 : 0; index < results; index += BytesperData) {
+        for (int index = isBigEndian ? BytesperData - 1 : 0; index < results; index += BytesperData) {
             b[off + characters++] = Buffer[index];
         }
         return characters == 0 ? -1 : characters;
     }
 
     /**
-     * the wrapped stream can stop in the middle of a character.
+     * Reads the rest of a character, because the stream can stop in the middle
+     * of one.
      */
     private int readRestOfCharacter(byte[] Buffer, int position, long bytesRead) throws IOException {
         int extra = (int) (bytesRead % BytesperData);
@@ -192,9 +224,9 @@ public class SkipInputStream extends InputStream {
     }
 
     /**
-     * skips characters, not bytes.
+     * Skips characters, not bytes.
      *
-     * @return the amount of characters skipped
+     * @return the amount of characters that were skipped.
      */
     @Override
     public long skip(long n) throws IOException {

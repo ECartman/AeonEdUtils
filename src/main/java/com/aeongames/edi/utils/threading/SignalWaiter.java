@@ -9,18 +9,27 @@
 package com.aeongames.edi.utils.threading;
 
 /**
- * simple await class example.
- * @author Eduardo Vindas 
+ * Makes threads wait until another thread gives the signal. Call {@link
+ * #StartWaitSignal()} first: without it, {@link #waitForSignal()} does not
+ * wait.
+ *
+ * @author Eduardo Vindas
  */
 public class SignalWaiter {
 
+    /**
+     * True while the threads must wait.
+     */
     private volatile boolean await = false;
 
+    /**
+     * Creates a waiter that does not wait yet.
+     */
     public SignalWaiter() {
     }
 
     /**
-     * waits until {@link #Signal()} is called. an interruption does not end the
+     * Waits until {@link #Signal()} is called. An interruption does not end the
      * wait, but the thread is still marked as interrupted when this returns.
      */
     public synchronized void waitForSignal() {
@@ -37,6 +46,11 @@ public class SignalWaiter {
         }
     }
 
+    /**
+     * From now on, {@link #waitForSignal()} waits for the next signal.
+     *
+     * @return always true.
+     */
     public synchronized boolean StartWaitSignal() {
         if (!await) {
             await = true;
@@ -44,6 +58,9 @@ public class SignalWaiter {
         return await;
     }
 
+    /**
+     * Gives the signal. All the threads that are waiting continue.
+     */
     public synchronized void Signal() {
         await = false;
         notifyAll();

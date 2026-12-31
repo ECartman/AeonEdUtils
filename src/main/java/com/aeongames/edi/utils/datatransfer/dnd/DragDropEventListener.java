@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba.
+ *  Copyright © 2025-2026 Eduardo Vindas Cordoba.
  *  
  *  This Source Code Form is subject to the terms of the Mozilla Public
  *  License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -11,60 +11,41 @@ package com.aeongames.edi.utils.datatransfer.dnd;
 import java.awt.Component;
 
 /**
+ * Listens to the drags and the drops over a component, for example to change
+ * how the window looks.
  *
+ * @see DragAndDropHelper#registerEventListener(DragDropEventListener)
  * @author Eduardo Vindas
  */
 public interface DragDropEventListener {
     /**
-     * triggered by the Event Dispatch thread when a
-     * {@link DropTargetListener#dragEnter(java.awt.dnd.DropTargetDragEvent)}
-     * event happens. this method is ensured to be called by the EDT. note this
-     * method will block the thread that trigger the Drag and Drop (if that
-     * thread is NOT the EDT) and activity takes too long can cause problems on
-     * the OS Drag And Drop functionality. thus make sure this method returns as
-     * fast as possible. also note. the even is unfiltered. Accepting or
-     * rejecting the Event is not required to be performed as this parent class
-     * accept the event.
+     * Called when a drag enters the component. It runs in the thread of the
+     * window (EDT), so it must return quickly. If it takes too long, the drag
+     * and drop of the system can fail. The helper already accepted the drag, so
+     * there is no need to do it here.
      *
-     * @param AffecteDnDComponent the Component where the DnD event is affecting
+     * @param AffectedDnDComponent the component that receives the drag.
+     * @see java.awt.dnd.DropTargetListener#dragEnter(java.awt.dnd.DropTargetDragEvent)
      */
-    public void dragEvent(Component AffecteDnDComponent);
+    public void dragEvent(Component AffectedDnDComponent);
 
     /**
-     * triggered by the Event Dispatch thread when a
-     * {@link DropTargetListener#dragExit(java.awt.dnd.DropTargetEvent)} event
-     * happens. this method is ensured to be called by the EDT. note this method
-     * will block the thread that trigger the Drag and Drop (if that thread is
-     * NOT the EDT) and activity takes too long can cause problems on the OS
-     * Drag And Drop functionality. thus make sure this method returns as fast
-     * as possible. also note. the even is unfiltered.
+     * Called when a drag leaves the component. It runs in the thread of the
+     * window (EDT), so it must return quickly. If it takes too long, the drag
+     * and drop of the system can fail.
      *
-     * @param AffecteDnDComponent the Component where the DnD event is affecting
+     * @param AffectedDnDComponent the component that receives the drag.
+     * @see java.awt.dnd.DropTargetListener#dragExit(java.awt.dnd.DropTargetEvent)
      */
-    public void dragExitEvent(Component AffecteDnDComponent);
+    public void dragExitEvent(Component AffectedDnDComponent);
 
     /**
-     * a method to be implemented by child classes. we ensure that the parameter
-     * is not null, but not that the list is not empty. we however do NOT
-     * warrantee that the Paths exists or that are valid thus the implementer
-     * need to check whenever or not the path exist, can be read and such.
-     * <strong>we do not warrantee this will be called from EDT</strong>
+     * Called when a drop ended, also if nobody could handle the data. It runs
+     * in the thread of the window (EDT), so it must return quickly. If it takes
+     * too long, the drag and drop of the system can fail.
      *
-     * @param fileList a NON-null list that contains the paths desired to be
-     * loaded.
+     * @param AffectedDnDComponent the component that receives the drag.
+     * @see java.awt.dnd.DropTargetListener#drop(java.awt.dnd.DropTargetDropEvent)
      */
-    
-    /**
-     * triggered by the Event Dispatch thread when a
-     * {@link DropTargetListener#drop(java.awt.dnd.DropTargetDropEvent)} event
-     * concludes its execution and the Drop is consumed. this method is ensured
-     * to be called by the EDT. note this method will block the thread that
-     * trigger the Drag and Drop (if that thread is NOT the EDT) and activity
-     * takes too long can cause problems on the OS Drag And Drop functionality.
-     * thus make sure this method returns as fast as possible. also note. the
-     * even is unfiltered.
-     *
-     * @param AffecteDnDComponent the Component where the DnD event is affecting
-     */
-    public void dropCompleteEvent(Component AffecteDnDComponent);
+    public void dropCompleteEvent(Component AffectedDnDComponent);
 }

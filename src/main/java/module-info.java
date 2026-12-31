@@ -7,6 +7,10 @@
  * 
  */
 
+/**
+ * Shared classes for desktop applications: clipboard, drag and drop, logs,
+ * links, errors, bytes and threads.
+ */
 module com.aeongames.edi.utils {
     requires java.base;
     requires transitive java.desktop;

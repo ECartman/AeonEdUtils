@@ -1,6 +1,6 @@
 /*
  *
- * Copyright © Copyright © 2016,2019,2024-2026 Eduardo Vindas Cordoba.
+ * Copyright © 2016,2019,2024-2026 Eduardo Vindas Cordoba.
  * 
  *  This Source Code Form is subject to the terms of the Mozilla Public
  *  License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -21,68 +21,70 @@ import java.util.logging.XMLFormatter;
 import java.util.logging.SimpleFormatter;
 
 /**
- * a Helper class to unload the complexities of generating a logger for a class
- * or setting up file logging. 
- * @see LoggingHelper#getLogger(java.lang.String) 
- * @see LoggingHelper#getDefaultLogger() 
- * @see LoggingHelper#getClassLoggerForMe() 
- * @see LoggingHelper#RunningInDebugMode() 
+ * Creates loggers that also write to a file in the folder Logs.
+ *
+ * @see LoggingHelper#getLogger(java.lang.String)
+ * @see LoggingHelper#getDefaultLogger()
+ * @see LoggingHelper#getClassLoggerForMe()
+ * @see LoggingHelper#RunningInDebugMode()
  * @author Eduardo Vindas
  */
 public class LoggingHelper {
 
     //<editor-fold defaultstate="collapsed" desc="Constructor">
     /**
-     * private constructor, this class should never have instances
+     * This class has only static functions, so there are no objects of it.
      *
-     * @throws IllegalAccessException as this class cannot be instanced.
+     * @throws IllegalAccessException always.
      */
     private LoggingHelper() throws IllegalAccessException {
-        throw new IllegalAccessException("this Class should not be Instanciated");
+        throw new IllegalAccessException("This class cannot be instantiated");
     }
     //</editor-fold >
 
     //<editor-fold defaultstate="collapsed" desc="Constants">
     private static final String DEFAULT_LOGGER_NAME = "CenterLogger";
     /**
-     * the Default Logger for this Application TODO: need a way to detect
-     * application name or project name or change this at compile time. or
-     * something along those lines
+     * The default logger of the application. TODO: find a way to use the name
+     * of the application or of the project.
      */
     private static final Logger DEFAULTLOGGER = Logger.getLogger(DEFAULT_LOGGER_NAME);
     /**
-     * the File pattern to use when creating the log files.
+     * The end of the name of the log files. Java replaces %g with the number of
+     * the file.
      */
     public static final String LOG_FILE_PATTERN = ".%g.log";
     /**
-     * default amount if bytes to write per file 
+     * The maximum size of each file, in bytes: 512 MB.
      */
-    public static final int FILE_SIZE_LIMIT = 1_073_741_824/2; // lets write up to 500MB per file
+    public static final int FILE_SIZE_LIMIT = 1_073_741_824/2;
+    /**
+     * The maximum number of files of each logger. Then the oldest one is
+     * replaced.
+     */
     public static final int FILE_COUNT = 5;
     /**
-     * the folder where we prefer the logs to be stored at. relative to the Run
-     * time Folder
+     * The folder of the logs, inside the folder where the program runs.
      */
     private static final Path LOG_FOLDER = Path.of("Logs");
 
     /**
-     * a map that hold references to the registered loggers that were requested
-     * to this class. the references are strong: Java discards the loggers that
-     * are not referenced, but their files stay open.
+     * The loggers that were already requested. They must stay here: Java
+     * discards the loggers that nobody uses, but their files stay open.
      */
     private static final Map<String, Logger> RegisteredLoggers = new HashMap<>();
     //</editor-fold>
 
     //<editor-fold defaultstate="collapsed" desc="variables">
     /**
-     * a boolean that indicates if the folder for the logs was review and
-     * created or not.
+     * True if the folder of the logs already exists.
      */
     private static boolean FolderChecked = false;
 
     /**
-     * a boolean that indicates if the SimpleFormatter should be used or not.
-     * this is set to true by default. if false the XMLFormatter will be used.
+     * True to write the files as simple text (the default), false to write them
+     * as XML. It is used only for the loggers that are created after the
+     * change.
      */
     public static boolean SimpleFormatter = true;
     //</editor-fold>
@@ -91,7 +93,7 @@ public class LoggingHelper {
     static {
         ensureErrorFolderExists();
         try {
-            //we might need to either add or removed STD out or STD err outputs. but no for the time begin
+            //The default handlers of Java, like the console, are not changed.
             DEFAULTLOGGER.addHandler(getDefaultFileHandler(DEFAULT_LOGGER_NAME));
             DEFAULTLOGGER.setLevel(Level.ALL);
             RegisteredLoggers.put(DEFAULT_LOGGER_NAME, DEFAULTLOGGER);
@@ -102,15 +104,12 @@ public class LoggingHelper {
     //</editor-fold>
 
     /**
-     * gathers the Logger for the specified ID. if the logger is not registered
-     * to this class it calls the underline Facility to pull or create it. and
-     * setup the Logger Handler to output the logs into files thus creating a
-     * way to track and gather information when the log creates a entry. do note
-     * the first time, the logger level is set to {@link Level#ALL}. the caller
-     * might desire to change this to fits its needs.
+     * Returns the logger with this name. The first time, it adds a file to the
+     * logger, and sets its level to {@link Level#ALL}. You can change the level
+     * after that.
      *
-     * @param LogID the ID or name of the Log
-     * @return a instance of Logger class.
+     * @param LogID the name of the logger. It is also the name of its file.
+     * @return the logger.
      */
     public static final synchronized Logger getLogger(String LogID) {
         var LoggerforID = RegisteredLoggers.get(LogID);
@@ -124,7 +123,7 @@ public class LoggingHelper {
             try {
                 LoggerforID.addHandler(getDefaultFileHandler(LogID));
             } catch (IOException | SecurityException ex) {
-                Logger.getLogger(LoggingHelper.class.getName()).log(Level.SEVERE,"cannot setup the File Logging", ex);
+                Logger.getLogger(LoggingHelper.class.getName()).log(Level.SEVERE,"Unable to create the log file", ex);
             }
         }
         RegisteredLoggers.put(LogID, LoggerforID);
@@ -132,25 +131,21 @@ public class LoggingHelper {
     }
 
     /**
-     * gets the Default Logger for this application. you can use this logger to
-     * log errors. but might provide a large file and difficult to follow if
-     * many classes log into it. use this logger as last resort or if your
-     * application logs are manageable
+     * Returns the default logger of the application. If many classes use it,
+     * its file is large and difficult to read. So it is better to use one
+     * logger for each class.
      *
-     * @return the default logger for this application.
+     * @return the default logger.
      */
     public static final Logger getDefaultLogger() {
         return DEFAULTLOGGER;
     }
 
     /**
-     * gets or creates the logger for the caller class to this function. it
-     * simplifies the process of creating the logger based on just class name
-     * however it might fail to create it. if fails it returns the Default
-     * logger.
+     * Returns the logger of the class that calls this function.
      *
-     * @return a new or the registered Logger for the calling class if it fails
-     * to read the caller class it returns the {@link getDefaultLogger()}
+     * @return the logger of the class, or {@link #getDefaultLogger()} if the
+     * class is not known.
      */
     public static final Logger getClassLoggerForMe() {
         String caller = getCallerCallerClassName();
@@ -162,9 +157,10 @@ public class LoggingHelper {
     }
 
     /**
-     * checks if the application is running in debug mode or not.
+     * Checks if the application runs in debug mode: with a debugger, or with
+     * the property debug or debug.mode.
      *
-     * @return whenever the application is running in debug mode or not.
+     * @return true if it runs in debug mode.
      */
     public static boolean RunningInDebugMode() {
         var propertyDebug = Boolean.getBoolean("debug.mode") || Boolean.getBoolean("debug");
@@ -175,34 +171,31 @@ public class LoggingHelper {
 
     //<editor-fold defaultstate="collapsed" desc="Private Functions">
     /**
-     * get the name of the Class that called the LoggingHelper Class this is
-     * used to at run time determine the name of the class and use this value to
-     * create a logger. this might fail however due security constrains
+     * Finds the name of the class that called this one.
      *
-     * @return the string name of the caller class or null if we cannot
-     * determine+
+     * @return the name of the class, or null if it is not known.
      */
     private static String getCallerCallerClassName() {
         StackTraceElement[] stElements = null;
         try {
             stElements = Thread.currentThread().getStackTrace();
         } catch (SecurityException err) {
-            //likely security related. we are on a limited enviroment?
+            //There is no permission to read the stack.
         }
         if (stElements != null) {
-            //so the stack trace SHOULD be parked at THIS class. or on the Thead stack call
-            //so we need to dive until we find the last iteration of THIS or Thread Stack Trace. 
+            //The first elements are of Thread and of this class. The next one is the caller.
             for (StackTraceElement ste : stElements) {
-                //ensure we get the caller class and not THIS class
                 if (!ste.getClassName().equals(LoggingHelper.class.getName()) && ste.getClassName().indexOf(Thread.class.getName()) != 0) {
                     return ste.getClassName();
                 }
             }
         }
-        //not detected? WHY!?
         return null;
     }
 
+    /**
+     * Creates the folder of the logs, if it does not exist.
+     */
     private static void EnsureLogFolderReady() throws IOException {
         if (!Files.exists(LOG_FOLDER, LinkOption.NOFOLLOW_LINKS)
                 || !Files.isDirectory(LOG_FOLDER, LinkOption.NOFOLLOW_LINKS)) {
@@ -211,8 +204,8 @@ public class LoggingHelper {
     }
 
     /**
-     * checks if the folder for the logs exists and if not it creates it. the
-     * whole process is skipped if {@code FolderChecked} is true.
+     * Creates the folder of the logs, only the first time. If it fails, it
+     * writes the error to the log and tries again the next time.
      */
     private static void ensureErrorFolderExists() {
         if (FolderChecked) {
@@ -227,10 +220,10 @@ public class LoggingHelper {
     }
 
     /**
-     * checks if the provided logger is logging into a file or not.
+     * Checks if a logger already writes to a file.
      *
-     * @param test the logger to check
-     * @return true if the logger is logging into a file, false otherwise.
+     * @param test the logger to check.
+     * @return true if it writes to a file.
      */
     private static boolean isLoggingIntoFile(Logger test) {
         for (var handler : test.getHandlers()) {
@@ -242,12 +235,12 @@ public class LoggingHelper {
     }
 
     /**
-     * builds a "default" File handler for the provided class.
+     * Creates the file of a logger.
      *
-     * @param Name the name to use on this file handler( used as part of the
-     * filename as well, with _ instead of the characters that a file cannot have)
-     * @return a newly created file handler.
-     * @throws IOException
+     * @param Name the name of the logger. The characters that a file name
+     * cannot have are replaced with _.
+     * @return the handler that writes to the file.
+     * @throws IOException if the file cannot be created.
      */
     private static FileHandler getDefaultFileHandler(String Name) throws IOException {
         String pattern =String.format("%s/%s", LOG_FOLDER.toString(), Name.replaceAll("[\\\\/:*?\"<>|%]", "_")) + LOG_FILE_PATTERN;

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class ErrorDataTest {
 
-    private static final String DEFAULT = "Error during Execution";
+    private static final String DEFAULT = "Error during the execution";
 
     @Test
     void usesTheMessageOfTheErrorOrOfItsCause() {
@@ -34,6 +34,15 @@ class ErrorDataTest {
     @Test
     void keepsTheProvidedMessage() {
         assertEquals("mine", new ErrorData("mine", new RuntimeException("boom")).getErrorMessage());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void theOldNameOfTheTitleStillWorks() {
+        var error = new ErrorData("title", null, new RuntimeException());
+        assertEquals("title", error.getErrorTitle());
+        assertEquals("title", error.getErrorTittle());
+        assertEquals(DEFAULT, new ErrorData(" ", null, new RuntimeException()).getErrorTitle());
     }
 
     @Test

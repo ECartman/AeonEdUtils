@@ -14,17 +14,17 @@ import java.util.HexFormat;
 import java.util.Objects;
 
 /**
+ * Converts bytes to text and back, and puts values in a {@link ByteBuffer}.
  *
- * @author Eduardo Vindas <cartman>
+ * @author Eduardo Vindas
  */
 public class ByteUtils {
 
     /**
-     * Reverses the order of the bytes in the given byte array.
-     * This method modifies the original array in place.
-     * 
-     * @param data the byte array to reverse
-     * @return the reversed byte array
+     * Reverses the order of the bytes. It changes the same array.
+     *
+     * @param data the array to reverse.
+     * @return the same array.
      */
     public static byte[] reverse(final byte[] data) {
         for (int i = 0, j = data.length - 1; i < data.length / 2; i++, j--) {
@@ -36,16 +36,16 @@ public class ByteUtils {
     }
 
     /**
-     * Converts a byte array to a hexadecimal string representation.
-     * 
-     * @param Array
-     * @return the hexadecimal string representation of the byte array
+     * Converts bytes to hexadecimal text, for example 0aff.
+     *
+     * @param Array the bytes.
+     * @return the text, with 2 digits for each byte.
      */
     public static String byteArrayToString(final byte Array[]){
-        Objects.requireNonNull(Array,"Invalid Byte Array");
-        StringBuilder hexString = new StringBuilder(); // This will contain hash as hexidecimal
+        Objects.requireNonNull(Array,"The byte array cannot be null");
+        StringBuilder hexString = new StringBuilder();
         for (byte byte_data:Array) {
-            String hex = Integer.toHexString(0xff & byte_data);//to unsigned int
+            String hex = Integer.toHexString(0xff & byte_data);//without the sign
             if (hex.length() == 1) {
                 hexString.append('0');
             }
@@ -55,12 +55,14 @@ public class ByteUtils {
     }
     
     /**
-     * Converts a ByteBuffer array to a hexadecimal string representation.
-     * @param buffer the buffer to convert
-     * @return the hexadecimal string representation of the byte array
+     * Converts all the bytes of a buffer to hexadecimal text. It reads from the
+     * start of the buffer to its limit, and the position is 0 at the end.
+     *
+     * @param buffer the buffer to convert.
+     * @return the text, with 2 digits for each byte.
      */
     public static String byteArrayToString(final ByteBuffer buffer){
-        Objects.requireNonNull(buffer,"Invalid Byte Array");
+        Objects.requireNonNull(buffer,"The buffer cannot be null");
         buffer.rewind();
         int num=buffer.remaining();
         byte values[]= new byte[num];
@@ -70,17 +72,17 @@ public class ByteUtils {
     }
 
     /**
-     * converts the String that represent a Hex value into a byte array
-     * TODO: this function does not convert the value in order (*meaning from right to left)
-     * rather left to right. 
-     * @param hex the text, with 2 digits for each byte
-     * @return the bytes
-     * @throws NumberFormatException if a digit is missing or wrong
+     * Converts hexadecimal text to bytes. The first 2 digits are the first
+     * byte. Use {@link #reverse(byte[])} for the other order.
+     *
+     * @param hex the text, with 2 digits for each byte.
+     * @return the bytes.
+     * @throws NumberFormatException if a digit is missing or wrong.
      */
     public static byte[] hexToBytes(String hex) {
-        Objects.requireNonNull(hex, "the hex value cannot be null");
+        Objects.requireNonNull(hex, "The hexadecimal text cannot be null");
         if (hex.length() % 2 != 0) {
-            throw new NumberFormatException("each byte needs 2 hexadecimal digits: " + hex.length() + " digits");
+            throw new NumberFormatException("Each byte needs 2 hexadecimal digits, but there are " + hex.length() + " digits");
         }
         final byte values[] = new byte[hex.length() / 2];
         for (int i = 0; i < values.length; i++) {
@@ -91,31 +93,30 @@ public class ByteUtils {
     }
     
     /**
-     * wraps the provided byte to a byteBuffer.
+     * Returns a read-only buffer with one byte.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(final byte data) {
         return ByteBuffer.allocate(1).put(data).flip().asReadOnlyBuffer();
     }
     
     /**
-     * wraps the data provided into a byteBuffer. 
-     * please not that the ByteBuffer does NOT copy the data. make sure the 
-     * provided byte array is immutable. otherwise use toSafeByteBuff
-     * @param data
-     * @return a ReadOnly ByteBuffer that wraps the provided data 
+     * Returns a read-only buffer with a copy of the data. So a later change of
+     * the array does not change the buffer.
+     *
+     * @param data the bytes to copy.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(final byte[] data) {
         return ByteBuffer.allocate(data.length).put(data).flip().asReadOnlyBuffer();
     }
     /**
-     * returns a ReadOnly ByteBuffer that stores a <Strong>immutable COPY</strong> of the
-     * provided array. please note that this might impact performance as it needs 
-     * to do a memory copy of the provided data. 
-     * @param data the data to copy and wrap into a ByteBuffer.
-     * @return (immutable) ReadOnly ByteBuffer that contains a copy of the provided data.
+     * The same as {@link #toByteBuff(byte[])}, which already copies the data.
+     *
+     * @param data the bytes to copy.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toSafeByteBuff(byte[] data){
         final byte[] immutablearray= Arrays.copyOf(data, data.length);
@@ -123,70 +124,76 @@ public class ByteUtils {
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 2 bytes of a short. The highest byte
+     * is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(final short data) {
         return ByteBuffer.allocate(2).putShort(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 2 bytes of a character. The highest
+     * byte is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(char data) {
         return ByteBuffer.allocate(2).putChar(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 4 bytes of an integer. The highest
+     * byte is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(int data) {
         return ByteBuffer.allocate(4).putInt(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 8 bytes of a long. The highest byte
+     * is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(long data) {
         return ByteBuffer.allocate(8).putLong(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 4 bytes of a float. The highest byte
+     * is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(float data) {
         return ByteBuffer.allocate(4).putFloat(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with the 8 bytes of a double. The highest byte
+     * is the first one.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(double data) {
         return ByteBuffer.allocate(8).putDouble(data).flip().asReadOnlyBuffer();
     }
 
     /**
-     * creates an array that contains the provided data.
+     * Returns a read-only buffer with one byte: 1 for true, and 0 for false.
      *
-     * @param data the data that will be stored in the array
-     * @return the array contained the value.
+     * @param data the value.
+     * @return the buffer, ready to be read.
      */
     public static final ByteBuffer toByteBuff(boolean data) {
         return ByteBuffer.allocate(1).put((byte) (data ? 0x01 : 0x00)).flip().asReadOnlyBuffer();

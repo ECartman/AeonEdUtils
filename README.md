@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.12 |
+| **Version** | 1.13 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -18,6 +18,7 @@
 - [What is inside](#what-is-inside)
 - [Examples](#examples)
 - [Good to know](#good-to-know)
+- [Changes in 1.13](#changes-in-113)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -41,7 +42,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.12</version>
+    <version>1.13</version>
 </dependency>
 ```
 
@@ -180,7 +181,7 @@ try {
     Integer.parseInt("abc");
 } catch (NumberFormatException ex) {
     ErrorData error = new ErrorData("Wrong number", "Please write a number", ex);
-    System.out.println(error.getErrorTittle() + ": " + error.getErrorMessage());
+    System.out.println(error.getErrorTitle() + ": " + error.getErrorMessage());
     System.out.println(error.getErrorStack());
 }
 ```
@@ -274,6 +275,19 @@ System.out.println("Done");
 - The `Logs` folder is created in the folder where the program runs.
 - Each logger can use up to 5 files of 512 MB. Then the oldest one is replaced.
 - `LoggingHelper` sets the level of its loggers to `ALL`. Change it with `logger.setLevel(...)`.
+
+## Changes in 1.13
+
+Some names had a mistake. The old ones still work, but they are deprecated:
+
+| Old | New |
+|---|---|
+| `ErrorData.getErrorTittle()` | `getErrorTitle()` |
+| `DataTransferException.getUnderlineEx()` | `getUnderlyingException()` |
+| `DataSizes.bytee` | `DataSizes.Byte` |
+
+- `DataSizes.bytee.name()` returns `Byte` now, and `DataSizes.valueOf("bytee")` does not work anymore. A `switch` must use `Byte`.
+- The documentation is corrected and complete, and the messages of the log and of the errors are clearer.
 
 ## Contributing
 

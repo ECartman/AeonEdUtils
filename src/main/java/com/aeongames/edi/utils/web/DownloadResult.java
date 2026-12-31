@@ -10,7 +10,7 @@
 package com.aeongames.edi.utils.web;
 
 /**
- * how a download ended.
+ * Tells how a download ended.
  *
  * @see ProgressListener#finished(DownloadResult)
  * @author Eduardo Vindas
@@ -18,19 +18,19 @@ package com.aeongames.edi.utils.web;
 public final class DownloadResult {
 
     /**
-     * the ways that a download can end.
+     * The ways that a download can end.
      */
     public enum Status {
         /**
-         * all the data was read.
+         * All the data was read.
          */
         COMPLETED,
         /**
-         * the data could not be read. {@link #getError()} has the reason.
+         * The data could not be read. {@link #getError()} has the reason.
          */
         FAILED,
         /**
-         * the thread that called read was interrupted, for example because the
+         * The thread that called read was interrupted, for example because the
          * user cancelled the download.
          */
         CANCELLED
@@ -39,21 +39,34 @@ public final class DownloadResult {
     private final Status status;
     private Throwable error;
 
+    /**
+     * Creates the result without an error.
+     */
     DownloadResult(Status status) {
         this.status = status;
     }
 
+    /**
+     * Tells how the download ended.
+     *
+     * @return the way that it ended.
+     */
     public Status getStatus() {
         return status;
     }
 
+    /**
+     * Sets the reason of a failed download.
+     */
     void setError(Throwable error) {
         this.error = error;
     }
 
     /**
+     * Returns the reason why the download failed.
+     *
      * @return the same error that read throws, or null if the status is not
-     * {@link Status#FAILED}
+     * {@link Status#FAILED}.
      */
     public Throwable getError() {
         return error;
