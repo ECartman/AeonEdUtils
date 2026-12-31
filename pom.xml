@@ -3,14 +3,13 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.11</version>
+    <version>1.12</version>
     <name>AeonEdUtils</name>
     <packaging>jar</packaging>
     <!--*************Properties****************** -->
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
+        <maven.compiler.release>21</maven.compiler.release>
     </properties>
     <!-- the library has no dependencies, JUnit is only for the tests -->
     <dependencies>
