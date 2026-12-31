@@ -19,10 +19,9 @@ import com.aeongames.edi.utils.error.LoggingHelper;
 import com.aeongames.edi.utils.threading.StopSignalProvider;
 
 /**
- * a {@link FlavorProcessor} wrapper Class that holds the Flavor processor and
- * does a pre check if the Transferable is not null and that it supports the
- * Flavor we are ask to process. also simplifies calling the processor by
- * setting the {@code StopSignalProvider} ahead of time.
+ * Joins a {@link FlavorProcessor} with the types of data (flavors) that it
+ * accepts. It checks that the data has one of them before it calls the
+ * processor.
  *
  * @author Eduardo Vindas
  * @version 1.5
@@ -32,76 +31,69 @@ public class FlavorHandler {
     //<editor-fold defaultstate="collapsed" desc="Properties">
     private static final String LOGGERNAME = "DataTransferLogger";
     /**
-     * a set of {@link DataFlavor} (at the least one) of flavors that this
-     * handler can unload into a {@link FlavorProcessor}
+     * The types of data that the processor accepts, in order of preference.
      */
     private final Set<DataFlavor> flavors;
 
     /**
-     * a instance of {@link FlavorProcessor} that defines the functionality to
-     * handle the {@link #flavors}
+     * Handles the data.
      */
     private final FlavorProcessor processor;
 
     /**
-     * a instance of {@link StopSignalProvider} used to check if the function
-     * execution of {@link #handleFlavor(java.awt.datatransfer.Transferable, java.awt.datatransfer.Clipboard)
-     * }
+     * Tells the processor if it must stop.
      */
     private final StopSignalProvider stopProvider;
     //</editor-fold>
 
     /**
-     * Constructor for FlavorHandler.
+     * Creates the handler.
      *
-     * @param stopper an <strong>Optional</strong> instance of
-     * {@code StopSignalProvider} used to determine if the execution or
-     * processing of this method (or underline calls) should be halted and the
-     * method should return as soon as possible. this value can be null if so,
-     * we assume that the task will never be ask to halt.
-     * @param processor the desire action to call when Handling the Desired
-     * Flavor(s)
-     * @param flavors the DataFlavor(s) to be handled by this instance.
+     * @param stopper tells the processor if it must stop. If it is null, the
+     * processor is never asked to stop.
+     * @param processor handles the data.
+     * @param flavors the types of data that the processor accepts, at least
+     * one. The first ones are preferred.
+     * @throws IllegalStateException if there are no flavors, or if the first
+     * one is null.
      */
     public FlavorHandler(StopSignalProvider stopper, FlavorProcessor processor, DataFlavor... flavors) {
-        flavors = Objects.requireNonNull(flavors, "Flavor cannot be null");
+        flavors = Objects.requireNonNull(flavors, "The flavors cannot be null");
         if (flavors.length < 1 || flavors[0] == null) {
-            throw new IllegalStateException("the first element cannot be null");
+            throw new IllegalStateException("The first flavor cannot be null");
         }
         this.flavors = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(flavors)));
-        stopProvider = Objects.requireNonNullElse(stopper, () -> false);//if is null assume there will be no stops
-        this.processor = Objects.requireNonNull(processor, "processor cannot be null");
+        stopProvider = Objects.requireNonNullElse(stopper, () -> false);//null means that it never stops
+        this.processor = Objects.requireNonNull(processor, "The processor cannot be null");
     }
 
     /**
-     * check if the flavor is supported by this handler and if so, unload the
-     * processor to handle the flavor.
+     * Calls the processor if it accepts the data.
      *
-     * @param transferData the Transferable object to handle
-     * @return true if the flavor was handled successfully, false otherwise
-     * @throws DataTransferException if a error happens while Reading the data
-     * from {@code transferData} due the Clipboard Was busy. or in used by other
-     * process
+     * @param transferData the data to handle.
+     * @return true if the data was handled. False if it is null, if the
+     * processor does not accept it, or if the processor returns false.
+     * @throws DataTransferException if the data cannot be read, for example
+     * because another program is using it.
      */
     public final boolean handleFlavor(Transferable transferData) throws DataTransferException {
         if (Objects.isNull(transferData)) {
             return false;
         }
-        //check if the transferible. supports the flavor that our handle can process
-        var FlavorTohandle = consumesAny(transferData.getTransferDataFlavors());
-        if (Objects.isNull(FlavorTohandle)) {
+        var flavorToHandle = consumesAny(transferData.getTransferDataFlavors());
+        if (Objects.isNull(flavorToHandle)) {
             return false;
         }
-        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Compatible Handler Found, Calling: {0}", processor.getClass().getName());
-        return processor.handleFlavor(FlavorTohandle, stopProvider, transferData);
+        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Compatible handler found, calling: {0}", processor.getClass().getName());
+        return processor.handleFlavor(flavorToHandle, stopProvider, transferData);
     }
 
     /**
-     * Checks if this Handler Can consume Any of the Provided
+     * Finds the type of data that this handler prefers.
      *
-     * @param otherFlavor the flavors to check against our internal registered
-     * flavors.
-     * @return the first instance of a flavor that this class can handle
+     * @param otherFlavor the types that are available.
+     * @return the first type of this handler that is available, or null if
+     * there is none.
      */
     public final DataFlavor consumesAny(DataFlavor... otherFlavor) {
         if (otherFlavor == null) {
@@ -115,15 +107,20 @@ public class FlavorHandler {
         return null;
     }
 
+    /**
+     * Checks if this handler accepts any of these types of data.
+     *
+     * @param otherFlavor the types that are available.
+     * @return true if it accepts at least one.
+     */
     public final boolean canConsume(DataFlavor... otherFlavor) {
         return Objects.nonNull(consumesAny(otherFlavor));
     }
 
     /**
-     * gathers and returns a reference to the DataFlavor associated with this
-     * FlavorHandler.
+     * Returns the types of data that this handler accepts.
      *
-     * @return the DataFlavor associated with this FlavorHandler
+     * @return the types, in order of preference. The set cannot be changed.
      */
     public final Set<DataFlavor> getFlavor() {
         return flavors;

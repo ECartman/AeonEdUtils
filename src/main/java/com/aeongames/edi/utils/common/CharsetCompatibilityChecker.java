@@ -12,27 +12,26 @@ import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
+/**
+ * Checks if a character set works with ASCII or with Base64.
+ *
+ * @author Eduardo Vindas
+ */
 public final class CharsetCompatibilityChecker {
 
-    // UTF-16 and 32 BOM (Big-Endian: 0xFE 0xFF, Little-Endian: 0xFF 0xFE)
-    /*
-    private static final char BYTE_ORDER_MARK = '\uFEFF';
-    private static final char REVERSED_BYTE_ORDER_MARK = '\uFFFE';
-     */
     /**
-     * Byte Order Mark (BOM) for UTF-16 and UTF-32
+     * The byte order mark (BOM) of UTF-16 and UTF-32, with the highest byte
+     * first. With the lowest byte first, it is FF FE.
      */
     private static final byte[] BYTE_ORDER_MARK_BYTES = {(byte) 0xFE, (byte) 0xFF};
     /**
-     * ASCII_PLUS is a character set that is compatible with ASCII and can be
-     * used to encode Base64 characters. It is a super set of ASCII.
+     * A character set that contains ASCII, and uses one byte for each
+     * character. So it can also be used for Base64 text.
      */
     public static final Charset ASCII_PLUS = StandardCharsets.ISO_8859_1;
     /**
-     * RFC 4648 Table 1 and Table 2 Base64 Alphabet. this is a mapping of the
-     * base64 characters that are valid for encoding and decoding Base64
-     * strings. we don't have to care for its numeric value just that it is a
-     * valid character
+     * The characters of Base64, from the tables 1 and 2 of RFC 4648. Their
+     * order is not important here.
      */
     private static final char[] toBase64Map = {
         'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
@@ -44,11 +43,11 @@ public final class CharsetCompatibilityChecker {
     };
 
     /**
-     * Checks if the given Character set is compatible with ASCII.
+     * Checks if a character set writes the ASCII characters with the same bytes
+     * as ASCII: one byte for each character, with the same value.
      *
-     * @param charset The Character set to check.
-     * @return True if the Character set is compatible with ASCII, false
-     * otherwise.
+     * @param charset the character set to check.
+     * @return true if it is compatible with ASCII.
      */
     public static boolean isAsciiByteCompatible(Charset charset) {
         if (!charset.canEncode()) {
@@ -58,12 +57,10 @@ public final class CharsetCompatibilityChecker {
         for (int i = 0; i <= 0x7F; i++) { // ASCII range
             char c = (char) i;
             if (!encoder.canEncode(c)) {
-                // If the character cannot be encoded, it's not ASCII-compatible
                 return false;
             }
             byte[] encodedBytes = String.valueOf(c).getBytes(charset);
             if (encodedBytes.length != 1 || (encodedBytes[0] & 0xFF) != i) {
-                // If the encoding doesn't match the ASCII byte value, it's not compatible
                 return false;
             }
         }
@@ -71,22 +68,15 @@ public final class CharsetCompatibilityChecker {
     }
 
     /**
-     * this method checks if the given Character set and the specified
-     * character map can be represented with the same numeric value as the ASCII
-     * character set.
+     * Checks if a character set writes these characters with the same number as
+     * ASCII. The amount and the order of the bytes can be different.
+     * <p>
+     * For example, the letter A is 41 in ASCII, 0041 in UTF-16 and 00000041 in
+     * UTF-32. The number is the same, so these character sets pass the check.
      *
-     * for example. on UTF-32 the character 'A' is represented as 0x00000041, on
-     * ascii it is represented as 0x41, thus the numeric value is the same.
-     * the character 'A' is represented as 0x0041 on UTF-16, which is also the same
-     * thus the difference is the byte size and the byte order(endianness)
-     *
-     * so for we check that all the characters in the given Map can be encoded
-     * and that the encoded bytes match the expected values.
-     *
-     * @param checkMap The character map to check against the Character set.
-     * @param charset The Character set to check.
-     * @return True if the Character set is compatible with ASCII, false
-     * otherwise.
+     * @param charset the character set to check.
+     * @param checkMap the characters to check.
+     * @return true if all the characters have the same number as in ASCII.
      */
     public static boolean isAsciiNumericCompatible(Charset charset, final char checkMap[]) {
         if (!charset.canEncode()) {
@@ -104,7 +94,7 @@ public final class CharsetCompatibilityChecker {
                 if (value == 0) {
                     continue;
                 }
-                //only one byte can have a value, and it must be the ASCII value
+                //Only one byte can have a value, and it must be the ASCII value.
                 if (found || (value & 0xFF) != c) {
                     return false;
                 }
@@ -114,24 +104,22 @@ public final class CharsetCompatibilityChecker {
                 return false;
             }
         }
-        // All characters in the map are compatible with the Character set
         return true;
     }
 
     /**
-     * removes the BOM(Byte order Mark) from the encoded bytes (if present) and
-     * returns if the character set encoding is big Endian or not.
+     * Replaces the byte order mark (BOM) with zeros, if there is one, and finds
+     * the order of the bytes.
      *
-     * @param charset the Character set to test.
-     * @param encoded the encoded bytes to review
-     * @return true if is big Endian false otherwise
+     * @param charset the character set of the bytes.
+     * @param encoded the bytes to check. They are changed.
+     * @return true if the highest byte is the first one (big endian).
      */
     public static boolean RemoveBOM(Charset charset, byte[] encoded) {
         Objects.requireNonNull(encoded);
         if (encoded.length <= 1) {
             return false;
         }
-        // Check for BOM patterns
         if (encoded.length >= 2) {
             if ((encoded[0] == BYTE_ORDER_MARK_BYTES[0] && encoded[1] == BYTE_ORDER_MARK_BYTES[1])) {
                 encoded[0] = 0x0;
@@ -149,8 +137,7 @@ public final class CharsetCompatibilityChecker {
                 encoded[2] = 0x0;
                 encoded[3] = 0x0;
                 return true;
-            //i think this should be tackled on the previous if [the encoded.length >= 2 else if] as the order is the same and the bytes are
-            //in the same position...
+            //This case never happens: the check of the first 2 bytes already finds it.
             } else if ((encoded[0] == BYTE_ORDER_MARK_BYTES[1] && encoded[1] == BYTE_ORDER_MARK_BYTES[0]
                     && encoded[2] == (byte) 0x00 && encoded[3] == (byte) 0x00)) {
                 encoded[0] = 0x0;
@@ -158,17 +145,15 @@ public final class CharsetCompatibilityChecker {
                 return false;
             }
         }
-        //dont know yet the endianess...
+        //There is no mark, so the name can tell the order.
         String name = charset.name();
         if (name.contains("BE")) {
             return true;
         } else if (name.contains("LE")) {
             return false;
         }
-        //uhhg... lets try Assuming the bytes provided only contains ONE significat byte.
-        //we should not be looking for the first non "0" character after 128 bits
-        //~(32 single byte characters and up to 8 32 utf-32 ). is a waste
-        //and the caller is a troll
+        //The name does not tell it. So look for the first byte with a value. It is enough
+        //to check 16 bytes: they are at least 4 characters of UTF-32.
         var limitloop=encoded.length >16 ? 16 : encoded.length;
         for (int i = 0; i < limitloop ; i++) {
             if (encoded[i] != (byte) 0x00) {
@@ -179,42 +164,22 @@ public final class CharsetCompatibilityChecker {
                 }
             }
         }
-        return false; //hmmmm
+        return false; //not known
     }
 
     /**
-     * Checks if the given Character set is compatible with ASCII and specifically
-     * with the Base64 character.
-     * Base64 is a binary-to-text encoding scheme that represents binary data
-     * that is encoded in an ASCII character strings
+     * Checks if Base64 text can be written with a character set. All the
+     * characters of Base64 (A-Z, a-z, 0-9, +, /, -, _ and =) must have the same
+     * number as in ASCII.
+     * <p>
+     * UTF-8 passes the check, and it uses one byte for each character. UTF-16
+     * and UTF-32 also pass it, but they use 2 or 4 bytes. So a program that
+     * compares the bytes directly does not work with them. {@link
+     * SkipInputStream} can read that text.
      *
-     * This method checks if the given Character set is
-     * <Strong>Congruent</Strong>
-     * and or <Strong>Compatible</Strong> with Base64 by verifying if it can
-     * encode the ASCII character that represent a Base64 String have the same 
-     * numeric values (A-Z, a-z, 0-9, -, _, +, /, =).
-     *
-     * for example the character set "UTF-8" is compatible with Base64, as it
-     * can encode the Base64 characters and the encoded bytes on a 1:1 mapping
-     *
-     * now on Character sets such as "UTF-16" and "UTF-32". the characters are
-     * encoded in a different way, and the bytes are not in the same order
-     * as the ASCII character set.
-     * for example. on UTF-32 the character 'A' is represented as 0x00000041 vs
-     * on ascii it is represented as 0x41, thus the numeric value is the same.
-     * however it contains 4 bytes, and the byte order is(or might be) different.
-     * so usually process that look for "equality" will fail. as it is congruent but
-     * not a 1:1 mapping.
-     *
-     * thus this method checks that all the characters in the given Map its integer
-     * value is the same as the ASCII character set. using the same previous example
-     * the character 'A' is represented as 0x0041 on UTF-16, which is also the same
-     *  UTF-32 the character 'A' is represented as 0x00000041 vs
-     *
-     * @param charset the character set to check for congruency with Base64 And
-     * ASCII
-     * @return true if the characters that are used in Base64 can be encoded
-     * congruently
+     * @param charset the character set to check.
+     * @return true if it can be used for Base64 text.
+     * @see #isAsciiNumericCompatible(Charset, char[])
      */
     public static boolean charsetCompatibleWithBase64(Charset charset) {
         return isAsciiNumericCompatible(charset, toBase64Map);

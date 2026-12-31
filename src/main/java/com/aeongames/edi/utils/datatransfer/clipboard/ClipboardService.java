@@ -29,121 +29,38 @@ import com.aeongames.edi.utils.datatransfer.FlavorProcessor;
 import com.aeongames.edi.utils.datatransfer.DataTransferException;
 
 /**
+ * Watches a clipboard, and gives its data to your code when it changes.
+ * <p>
+ * Add one or more {@link FlavorProcessor} before you start the service, with
+ * {@link #addFlavorHandler(FlavorProcessor, DataFlavor...)} or {@link
+ * #addPriorityFlavorHandler(FlavorProcessor, DataFlavor...)}. When the
+ * clipboard changes, the service calls the first one that accepts the data. If
+ * it returns true, the other ones are not called.
+ * <p>
+ * The processors run in the thread of the service, not in the thread of the
+ * window (EDT), so the window does not stop while they work. So there can be a
+ * short delay after the change.
  *
- * Preface: java AWT implementation to read the Clipboard is bad because it
- * hides a lot of nuance and computation that might happens. and does not
- * disclose nuances.
+ * <p><strong>Large data</strong></p>
+ * <ul>
+ * <li>The clipboard has <a
+ * href="https://devblogs.microsoft.com/oldnewthing/20220608-00/?p=106727">no
+ * maximum size</a>. If the data can be large, read it as a stream, and stop
+ * when it is enough.</li>
+ * <li>Java can already copy the data when the {@link Transferable} is created,
+ * before you ask for it.</li>
+ * <li>Java converts the text to a String and then to the type that you ask for,
+ * also if it is a stream of bytes. This needs time and memory, and the String
+ * stays in memory for some time. Remember it if the text is confidential.</li>
+ * </ul>
  *
- * when pulling data from the Clipboard the best approach for long chunks of
- * data (and do note that the clipboard has no limit on the amount of data it
- * could hold is best to use a stream. as a Stream remove some overhead from
- * other ways. and provide a finer Control unfortunately it still imply some
- * overhead. due char Encoding. according to the JDK code at
- * <code>DataTransfer.translateBytes</code> Target data is an InputStream. For
- * arbitrary flavors, just return // the raw bytes. For text flavors, decode to
- * strip terminators and // search-and-replace EOLN, then <Strong>re
- * encode</Strong> according to the requested // flavor. example:: at
- * java.nio.HeapCharBuffer.ix(HeapCharBuffer.java:162) at
- * java.nio.HeapCharBuffer.put(HeapCharBuffer.java:216) at
- * sun.nio.cs.UnicodeDecoder.decodeLoop(UnicodeDecoder.java:116) at
- * java.nio.charset.CharsetDecoder.decode(CharsetDecoder.java:586) at
- * sun.nio.cs.StreamDecoder.implRead(StreamDecoder.java:385) at
- * sun.nio.cs.StreamDecoder.lockedRead(StreamDecoder.java:217) at
- * sun.nio.cs.<Strong>StreamDecoder</Strong>.read(StreamDecoder.java:171) at
- * java.io.InputStreamReader.read(InputStreamReader.java:188) at
- * java.io.BufferedReader.fill(BufferedReader.java:160) at
- * java.io.BufferedReader.implRead(BufferedReader.java:196) at
- * java.io.BufferedReader.read(BufferedReader.java:181) at
- * sun.awt.datatransfer.DataTransferer$ReencodingInputStream.readChar(DataTransferer.java:1523)
- * at
- * sun.awt.datatransfer.DataTransferer$<Strong>ReencodingInputStream</Strong>.read(DataTransferer.java:1548)
- * at java.io.InputStream.read(InputStream.java:296) at
- * java.io.InputStream.readNBytes(InputStream.java:412) at
- * java.io.InputStream.readAllBytes(InputStream.java:349) at [your code] at
- * java.lang.Thread.runWith(Thread.java:1596) at
- * java.lang.Thread.run(Thread.java:1583)
- *
- * the Advantage of this approach is that you can process as much data as you
- * need to and stop as you deemed it has reached a point that is too much.
- * rather that awaiting on a stuck processing. for example using another
- * approach would be:
- *
- *
- * that most of my Rant is on regards of the general abstract code and the
- * specific Windows implementation.
- *
- * 1) the Clipboard pre-gathers the clipboard data upon request so for example
- * from the moment you get the "Transferable object" it PREFETCHS the
- * information as far as i have seen it might pre fetch partial but seems to do
- * the totality of the data when playing with plain text. on
- * sun.awt.datatransfer.ClipboardTransferable class, now this would not be a big
- * deal if this were properly documented but it is not, on the abstraction and
- * the specification is hidden on the "SUN" dreaded package. furthermore the
- * documentation on this class source is not the best.
- *
- * This hybrid pre-fetch/delayed-rendering approach allows us to circumvent the
- * API restriction(WHICH API????) that client code cannot lock the Clipboard to
- * discover its formats before requesting data in a particular format, while
- * avoiding the overhead of fully rendering all data ahead of time. (this does
- * not seem to be true)
- *
- * now up to this point this is passable as what it is doing is gathering the
- * SYSTEM(OS) (assuming the clipboard is the os /system one) clipboard now the
- * pre fetching is all good stuff. it MIGHT consume a good chunk of memory. but
- * might be safer as the content might change if not fetched? then if you call
- * the transferable getTransferData([whatever]);
- *
- * here is where problems might arise. because when the data is text the JDK sun
- * code will NO MATTER THE FLAVOR take the data, and parse it into a String and
- * then provide the bytes. is is extremely wasteful and potentially slow. for
- * one. if I setup a flavor to handle the data as bytes why convert them into
- * string? if I desire to see the raw data this process will hinder that as it
- * does conversion via charset. this imagine this: the text is UTF-8 java will
- * parse to UTF-16, then parse back to UTF-8 and furthermore as a string.
- * meaning it will waste space on the string pool for that COULD be possibly
- * CONFIDENTIAL and require secure handling
- *
- * now generally speaking. besides the SECURITY problem the other issue is that
- * i am facing working on this code can hold A LOT of data. and that causes
- * performance and memory consumptions problems Raymond Chen himself. states
- * "No, there is no pre-set maximum size for clipboard data. You are limited
- * only by available memory and address space"
- *
- * https://devblogs.microsoft.com/oldnewthing/20220608-00/?p=106727
- *
- * so when java pulls the data initially it hast its raw bytes. but upon asking
- * for something workable. it try's to translate them... is extremely annoying.
- *
- * windows nuance:
- * https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard
- * https://learn.microsoft.com/en-us/windows/win32/dataxchg/using-the-clipboard
- *
- */
-/**
- * ClipboardService defines a service or background (thread/runnable) that will
- * await and process changes from the system clipboard.<br>
- * The clipboard changes will be listened by the service own interface (itself)
- * ({@link FlavorListener}). and when detected it will set a trigger for the
- * service thread to check and process, thus note there might be a delay between
- * the time the clipboard changes and the time the thread is able to process the
- * change.
- * <br>
- * NOTE: this class does NOT process the clipboard changes in the EDT, this is
- * intentional as per design, as working with the EDT would cause irresponsive
- * UI, or delays
- * <br>
- * this service by itself does not handle the data. the interested need to
- * register a {@link FlavorProcessor} and register using 
- * {@link ClipboardService#addFlavorHandler(com.aeongames.edi.utils.Clipboard.FlavorProcessor, java.awt.datatransfer.DataFlavor...) }
- * or
- * {@link ClipboardService#addPriorityFlavorHandler(com.aeongames.edi.utils.Clipboard.FlavorProcessor, java.awt.datatransfer.DataFlavor...) }
- * once register the service will call this interface to handle the clipboard
- * data.
- * <br>
- * NOTE: a Clipboard Event will be consider handled when the first possible
- * Handler reports that it has successfully handled the event. and no other
- * listener will be called, it allow to register multiple handlers. (sort of a
- * hybrid Unicast event)
+ * <p>How the clipboard of Windows works:
+ * <a
+ * href="https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard">Clipboard</a>
+ * and
+ * <a
+ * href="https://learn.microsoft.com/en-us/windows/win32/dataxchg/using-the-clipboard">Using
+ * the clipboard</a>.</p>
  *
  * @see FlavorListener
  * @see FlavorProcessor
@@ -154,136 +71,111 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
 
     //<editor-fold defaultstate="collapsed" desc="Statics">
     /**
-     * Internal Name for this Class Logger.
+     * The name of the logger of this class.
      */
     private static final String LOGGERNAME = "DataTransferLogger";
     /**
-     * the amount of times to retry if fail to open the clipboard and get the
-     * clipboard metadata.
+     * How many times it tries again if the clipboard cannot be read.
      */
     private static final byte MAX_CONTENTRETRY = 3;
 
     /**
-     * delay in Mill secs to wait if we are unable to get Clipboard metadata
-     * before we retry again.
+     * The milliseconds to wait before it tries again.
      */
     private static final int MILLIS_ERROR_DELAY = 150;
 
     /**
-     * a reference to the system Clipboard
+     * The clipboard of the system, or null if there is no screen.
      */
     private static final Clipboard SYSTEM_CLIPBOARD;
 
-    /**
-     * initialization of the SystemClipboard
-     */
     static {
         Clipboard tmp = null;
         try {
             tmp = Toolkit.getDefaultToolkit().getSystemClipboard();
         } catch (HeadlessException e) {
-            //there is no UI or our enviroment is Really contrained.
+            //There is no screen.
         }
         SYSTEM_CLIPBOARD = tmp;
     }
 
+    /**
+     * The only service of the system clipboard. It is created when somebody
+     * asks for it.
+     */
     private static ClipboardService Singleton_Instance = null;
     //</editor-fold>
 
     //<editor-fold defaultstate="collapsed" desc="Globals">
     /**
-     * this is the underline Thread that will be running this service. this
-     * Thread can change. as we can stop and restart the service. doing so
-     * implies we stop (or request to stop) the service(and thus the thread) and
-     * spawn a new one as well as resetting and re attaching the listener to the
-     * System Clipboard.
+     * The thread of the service. Each start creates a new one.
      */
     private volatile Thread backerThread = null;
     /**
-     * the clipboard that this service listens to.
+     * The clipboard that this service watches.
      */
     private final Clipboard ServiceClipboard;
     /**
-     * a indicator that tell us the Service state. note: the service state alone
-     * does NOT imply the service or thread is completely down. for such review
-     * please call {@link ClipBoardListener.}
+     * True from the start of the service until somebody asks it to stop. The
+     * thread can still be running for a moment after that, see {@link
+     * #isServiceThreadRunning()}.
      */
     private volatile boolean serviceOnline = false;
 
     /**
-     * this flag defines if the thread should continue processing the Clipboard
-     * data if set to false it will try <strong>as best effort</strong> to stop
-     * processing data. this flag is to be check for each task that could take
-     * long to process data, for example if reading a stream it should
-     * periodically check and it set to false. exit the loop reading the stream.
-     * in order to ensure responsiveness. However we nor the implementer of
-     * delegated task should held accountable if it hang the execution. but be
-     * aware is bad practice to do so.
+     * True while the data of a change is processed. If it changes to false
+     * before the end, the processor must stop. The processors check it with
+     * {@link com.aeongames.edi.utils.threading.StopSignalProvider}.
      *
-     * @see StopClipBoardProcessing()
+     * @see #StopClipBoardProcessing()
      */
     private volatile boolean processingData = false;
 
     /**
-     * if set request the service to process the Clipboard
-     * <strong>regardless</strong>
-     * if there is any request booked to be processed.
+     * True to process the clipboard also if it did not change. TODO: nobody
+     * sets it to true. Remove it, or add a function that does it.
      */
-    private volatile boolean forceProcess = false; //TODO: remove or implement functionality to trigger a request for processing on demand
+    private volatile boolean forceProcess = false;
 
     /**
-     * an ArrayBlockingQueue that represent the Pending work to be performed by
-     * the service. work is en-queued. by the Clipboard Listener.
+     * The changes that are waiting for the thread of the service.
      */
     private ArrayBlockingQueue<Clipboard> RequestQueue;
 
     /**
-     * a list of unique values. that contains the Flavors handlers that are
-     * instances that can handle specific flavor(s) of data. from the clipboard.
-     * <br>
-     * when a change on the Clipboard is to be handled the list (in order) and
-     * check for each handler if they are fit to handle the flavor.
-     * <br>
-     * this process runs in "first come first serve". meaning. that if there are
-     * multiple handlers for the same flavor the one that has registered with
-     * hight priority(first encountered on the list) and is allocated first will
-     * process the data.
+     * The handlers, in order of priority. If several of them accept the data,
+     * the first one is called first.
      */
     private final LinkedHashSet<FlavorHandler> FlavorsListPriority;
     /**
-     * a mapping for the {@code FlavorHandler} that wrap a
-     * {@code FlavorProcessor} this is required for ease of adding or removing
-     * handlers
+     * The handler of each processor, to find it when the processor is removed.
      */
     private final HashMap<FlavorProcessor, FlavorHandler> MapProcessors;
 
     /**
-     * an atomic bool that indicates if this instance is the owner of the
-     * clipboard.
+     * True if this service is the owner of the clipboard.
      */
     private final AtomicBoolean Owner = new AtomicBoolean(false);
 
     /**
-     * a Boolean that determine if we should ignore a Flavor change this is so
-     * we ignore when we retake ownership of the clipboard. as this causes a
-     * trigger on the listener.
+     * True to ignore the next change, because this service made it when it
+     * became the owner of the clipboard.
      */
     private final AtomicBoolean SkipNext = new AtomicBoolean(false);
 
     /**
-     * a listener for Shutdown. we register it to be able at a best effort to
-     * gracefully. shutdown this service.
+     * Stops the service when the program ends.
      */
     private final ShutdownListener Myshutdownlistener;
     //</editor-fold>
 
     /**
-     * get and returns the ClipboardService for this execution. it is lazy
-     * created. and please note the instance might not be setup or executing.
-     * the caller is responsible of check if the service is setup and running or
-     * otherwise for setup and starting the service.
+     * Returns the service of the system clipboard. The first call creates it,
+     * but does not start it.
      *
-     * @return a instance of {@code ClipboardService}
+     * @return the service. It is always the same one.
+     * @throws HeadlessException if there is no screen.
+     * @see #StartClipBoardService()
      */
     public static final synchronized ClipboardService getClipboardService() {
         if (Objects.isNull(Singleton_Instance)) {
@@ -293,29 +185,28 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * Constructor for the ClipBoardListener. this will initialize the handlers
-     * for the flavors we are interested in. but does not Register the listener
-     * with the system clipboard yet this is done when the service is started.
-     * refer to {@link StartClipBoardService}
+     * Creates the service of the system clipboard.
      *
-     * @throws HeadlessException if System clipboard is not available.
+     * @throws HeadlessException if there is no screen.
      */
     private ClipboardService() {
         this(SYSTEM_CLIPBOARD);
     }
 
     /**
-     * creates a service for the provided clipboard.
+     * Creates the service of a clipboard. It does not watch it until the
+     * service starts.
      *
+     * @param clipboard the clipboard to watch.
      * @throws HeadlessException if the clipboard is null.
      */
     ClipboardService(Clipboard clipboard) {
         if (clipboard == null) {
-            LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "Error Headeless instance");
-            throw new HeadlessException("No Clipboard available");
+            LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "There is no clipboard, because there is no screen");
+            throw new HeadlessException("There is no clipboard available");
         }
-        // we likely will not need more than 5 elements in the queue. if need
-        // be the queue will grow.
+        //5 is enough, because the changes of the same clipboard are joined. If it is
+        //full, the oldest one is removed.
         ServiceClipboard = clipboard;
         RequestQueue = new ArrayBlockingQueue<>(5);
         FlavorsListPriority = new LinkedHashSet<>();
@@ -324,7 +215,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * Resets the Service State Variables.
+     * Prepares the service for a new start.
      */
     private synchronized void resetValues() {
         processingData = false;
@@ -335,36 +226,32 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         try {
             Runtime.getRuntime().addShutdownHook(Myshutdownlistener);
         } catch (Throwable err) {
-            LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "wait to hook the shutdown", err);
+            LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "Unable to add the shutdown hook", err);
         }
-        // a change that never arrived must not hide the first change of the new run
+        //a change that never arrived must not hide the first change of the new run
         SkipNext.set(false);
-        // this should be overkill.
         RequestQueue.clear();
     }
 
     //<editor-fold defaultstate="collapsed" desc="Add/Remove Handlers">
     /**
-     * Add a FlavorHandler to the list of handlers at the end of the list if no
-     * prioritized otherwise add it at the start. NOTE: the order of the
-     * handlers is important as it will be used to provide priority to the
-     * handlers. the first handler in the list will be the first one to be
-     * called. and so on.
+     * Adds a processor at the start or at the end of the list. If the same
+     * processor was already added, nothing changes.
      *
-     * @param @param handler the FlavorProcessor to add
-     * @param flavors the Flavor(s) that we want to handle using the provided
-     * FlavorProcessor
-     * @param priority where to insert the handle. the priority means that it
-     * will be added at the start of the List rather than appending it.
-     * @throws IllegalStateException if the service is running or processing
+     * @param handler the processor to add.
+     * @param priority true to add it at the start, so it is called first.
+     * @param flavors the types of data that the processor accepts, at least
+     * one.
+     * @throws IllegalStateException if the service is online or processing
+     * data, if there are no flavors, or if the first one is null.
      */
     private synchronized void addFlavorHandler(FlavorProcessor handler, boolean priority, DataFlavor... flavors) {
         if (isServiceOnline() || isProcessingTask()) {
             throw new IllegalStateException(
-                    "Cannot add FlavorHandler while the service is running or processing data.");
+                    "Cannot add a FlavorProcessor while the service is running or processing data.");
         }
-        Objects.requireNonNull(handler, "FlavorProcessor cannot be null");
-        Objects.requireNonNull(flavors, "the Flavor cannot be null");
+        Objects.requireNonNull(handler, "The FlavorProcessor cannot be null");
+        Objects.requireNonNull(flavors, "The flavors cannot be null");
         if (MapProcessors.containsKey(handler)) {
             return;
         }
@@ -372,7 +259,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             return !isProcessingTask();
         }, handler, flavors);
         MapProcessors.put(handler, itemHandler);
-        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Registering FlavorProcessor");
+        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Adding a FlavorProcessor");
         if (priority) {
             FlavorsListPriority.addFirst(itemHandler);
         } else {
@@ -381,55 +268,47 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * Add a Flavor processor to the list of handlers at the end of the list.
-     * NOTE: the order of the handlers is important as it will be used to
-     * provide priority to the handlers. the first handler in the list will be
-     * the first one to be called. and so on.
+     * Adds a processor at the end of the list, so the other ones are called
+     * first. If the same processor was already added, nothing changes.
      *
-     * @param flavors the Flavor(s) that we want to handle using the provided
-     * FlavorProcessor
-     * @param handler the FlavorProcessor to register with the provided data
-     * flavor
-     * @throws IllegalStateException if the service is running or processing
+     * @param handler the processor to add.
+     * @param flavors the types of data that the processor accepts, at least
+     * one.
+     * @throws IllegalStateException if the service is online or processing
+     * data, if there are no flavors, or if the first one is null.
      */
     public final void addFlavorHandler(FlavorProcessor handler, DataFlavor... flavors) {
         addFlavorHandler(handler, false, flavors);
     }
 
     /**
-     * Add a FlavorHandler to the list of handlers at the start of the
-     * list.NOTE: the order of the handlers is important as it will be used to
-     * provide priority to the handlers. the first handler in the list will be
-     * the first one to be called. and so on.
+     * Adds a processor at the start of the list, so it is called first. If the
+     * same processor was already added, nothing changes.
      *
-     * @param flavors the Flavor(s) that we want to handle using the provided
-     * FlavorProcessor
-     * @param handler the FlavorProcessor to add
-     * @throws IllegalStateException if the service is running or processing
+     * @param handler the processor to add.
+     * @param flavors the types of data that the processor accepts, at least
+     * one.
+     * @throws IllegalStateException if the service is online or processing
+     * data, if there are no flavors, or if the first one is null.
      */
     public final void addPriorityFlavorHandler(FlavorProcessor handler, DataFlavor... flavors) {
         addFlavorHandler(handler, true, flavors);
     }
 
     /**
-     * removes the specified FlavorProcessor from the list of handling Flavors.
-     * if and only if:
-     * <ul>
-     * <li>the service is <strong>Not</strong> online</li>
-     * <li>the service is <strong>Not</strong> processing data</li>
-     * </ul>
+     * Removes a processor from the list.
      *
-     * @param handler the {@code FlavorProcessor} to be excluded.
-     * @return true if item was removed false otherwise.
-     * @throws IllegalStateException if the Service is currently processing data
-     * or is online.
+     * @param handler the processor to remove.
+     * @return true if it was in the list.
+     * @throws IllegalStateException if the service is online or processing
+     * data.
      */
     public synchronized boolean RemoveFlavorHandler(FlavorProcessor handler) {
         if (isServiceOnline() || isProcessingTask()) {
             throw new IllegalStateException(
-                    "Cannot remove FlavorHandler while the service is running or processing data.");
+                    "Cannot remove a FlavorProcessor while the service is running or processing data.");
         }
-        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Removing FlavorProcessor");
+        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Removing a FlavorProcessor");
         var tmp = MapProcessors.remove(handler);
         if (tmp != null) {
             return FlavorsListPriority.remove(tmp);
@@ -440,74 +319,51 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
 
     //<editor-fold defaultstate="collapsed" desc="Start/Stop Service">
     /**
-     * Start The Clipboard Service. this will start the thread that will await
-     * for Clipboard changes.
+     * Starts the service in a new thread.
      *
-     * @return true if the service started false otherwise (the service was
-     * already running, there are no Clipboard Handlers or otherwise fail to
-     * init)
+     * @return true if it started. False if it is already running, if the thread
+     * of the last run did not end yet, or if there are no processors.
      */
     public synchronized boolean StartClipBoardService() {
         LoggingHelper.getLogger(LOGGERNAME).entering("ClipboardService", "StartClipBoardService()");
-        // if service alredy running. then we cannot "start it"
         if (serviceOnline) {
             return false;
         }
         if (FlavorsListPriority.isEmpty()) {
             return false;
         }
-        // if service is set to finish but still processing or hang. we cannot restart
-        // the service
+        //The thread of the last run can still be working.
         if (Objects.nonNull(backerThread)) {
-            var notFinish = backerThread.isAlive() || backerThread.getState() != Thread.State.TERMINATED;
-            if (notFinish) {
+            var notFinished = backerThread.isAlive() || backerThread.getState() != Thread.State.TERMINATED;
+            if (notFinished) {
                 return false;
             }
         }
-        LoggingHelper.getLogger(LOGGERNAME).info("Service is going to start, resetting vars.");
+        LoggingHelper.getLogger(LOGGERNAME).info("The service is going to start");
         resetValues();
-        /**
-         * flagging the service as online here. this way is save as then we set
-         * the flag when the service has been "book to start" and thus allowing
-         * for the service to be immediately(after) stop if need be. the
-         * alternative imply a risk of awaiting for the new Thread to come
-         * online and set up the flag to true. and might have the risk of not
-         * being able to be cancelled until the thread start its execution.
-         * furthermore might imply a Threading risk. as the state might swap
-         * without check if at any point between this request and the actual
-         * execution of the Runnable Run. set to false it will be ignored. ALSO
-         * allow us to immediately start listening to changes in clipboard and
-         * book them to trigger which is an advantage to catch events as soon as
-         * possible.
-         */
-        LoggingHelper.getLogger(LOGGERNAME).info("Starting the Service Thread");
+        //It is online before the thread starts. So it can be stopped at once, and no
+        //change of the clipboard is lost.
+        LoggingHelper.getLogger(LOGGERNAME).info("Starting the thread of the service");
         serviceOnline = true;
         backerThread = new Thread(this, "ClipBoardListenerThread");
         ServiceClipboard.addFlavorListener(this);
         backerThread.setDaemon(true);
-        // kick the thread to start. lazy bum.
         backerThread.start();
         return true;
     }
 
     /**
-     * set the service to stop. if the service is currently running and
-     * processing data from the clipboard. it will continue with that task until
-     * it is finished. and then the task finish it will stop the loop ending the
-     * service. this means that this method will request for a "graceful" stop.
-     * if a forced stop is needed, please review {@link StopClipBoardProcessing}
-     * method
+     * Asks the service to stop. If it is processing data, it finishes that work
+     * first. To stop that work too, call {@link #StopClipBoardProcessing()}.
      *
-     * @return true if the request to stop the service was accepted. false if
-     * the service was not running.
+     * @return false if the service was not running.
      */
     public synchronized boolean StopClipBoardService() {
         if (!serviceOnline) {
             return false;
         }
-        LoggingHelper.getLogger(LOGGERNAME).info("Requesting Service To stop");
+        LoggingHelper.getLogger(LOGGERNAME).info("Asking the service to stop");
         serviceOnline = false;
-        // we will stop the thread that will process the clipboard changes.
         ServiceClipboard.removeFlavorListener(this);
         RequestQueue.clear();
         this.notifyAll();
@@ -515,44 +371,20 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * This method request the service to <strong>Stop the Current Processing
-     * </strong> from the Clipboard Data.<br>
-     * <strong>if and only if the service is currently processing data.</strong>
-     * <br>
-     * <strong>IMPORTANT NOTES:</strong>
-     * <ul>
-     * <li>
-     * This method <strong>does not stop the service</strong> it request to Stop
-     * the <strong>current Processing (if any)</strong>
-     * </li>
-     * <li>
-     * This method will <strong>Not</strong> stop the processing data
-     * immediately as there might be long running step (for example Filling a
-     * buffer from the system Clipboard) or Reading some other resource thus the
-     * caller need to be aware of possible delays.
-     * </li>
-     * <li>
-     * Once the Current Processing is stopped, if there are more work queued. it
-     * will proceed to handle the next request. thus if you want the service to
-     * stop Listening for changes. you need to top the service. using
-     * {@link StopClipBoardService}
-     * </li>
-     * <li>
-     * If the service by the time this function is called is NOT processing
-     * anything yet. this function will return false and no action will be
-     * performed, the service might immediately after call to process data. as
-     * those calls are in parallel.
-     * </li>
-     * </ul>
+     * Asks the processor that is working now to stop. The service continues,
+     * and it processes the next change. To stop the service, call {@link
+     * #StopClipBoardService()}.
+     * <p>
+     * The work does not stop at once: the processor must check the signal. For
+     * example, it can still be waiting for the data of the clipboard.
      *
-     * @return true if the request was successfully submitted. false if the
-     * service was not running. or not processing clipboard data.
+     * @return false if no data is being processed.
      */
     public synchronized boolean StopClipBoardProcessing() {
         if (!processingData) {
             return false;
         }
-        LoggingHelper.getLogger(LOGGERNAME).info("Requesting to Stop Processing Data");
+        LoggingHelper.getLogger(LOGGERNAME).info("Asking to stop the processing of the data");
         processingData = false;
         return true;
     }
@@ -560,14 +392,12 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
 
     //<editor-fold defaultstate="collapsed" desc="Status methods">
     /**
-     * Check if the Thread backing this Service is running.the service might be
-     * set to stop. but the thread might still be running. to check if the
-     * service has requested to stop please check the {@link isServiceOnline}
+     * Checks if the thread of the service is running. It can still be running
+     * after the service was asked to stop. The answer can already be old when
+     * you get it, because the service runs in another thread.
      *
-     * @apiNote the result from this function is immediately deprecated as the
-     * service state might change while it is executed.
-     * @return true if the service Thread is running. false otherwise.
-     * @see ServiceOnline#serviceOnline
+     * @return true if the thread is running.
+     * @see #isServiceOnline()
      */
     public boolean isServiceThreadRunning() {
         if (backerThread != null) {
@@ -577,32 +407,23 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * Check the Service State flag, this returns true if the service is to be
-     * running. However does not guarantee that the backing thread is running.
-     * this means that the method might return false however the thread is still
-     * running. or if the Thread Crashed for any reason. it is possible that the
-     * function returns true. but the thread is not running.
+     * Checks if the service was started, and nobody asked it to stop. It does
+     * not tell if its thread is running. The answer can already be old when you
+     * get it, because the service runs in another thread.
      *
-     * @apiNote the result from this function is immediately deprecated as the
-     * service state might change while it is executed.
-     * @return true if the ServiceOnline flag is set to true. false otherwise.
-     * @see isServiceThreadRunning
+     * @return true if the service is online.
+     * @see #isServiceThreadRunning()
      */
     public boolean isServiceOnline() {
         return serviceOnline;
     }
 
     /**
-     * Check processing Flag and thus check if the last state of the thread was
-     * reading/processing data out of the clipboard.
-     * <Strong>Note:</strong> this does not mean that the service is running.
-     * nor that the service is Online. for such check please refer to
-     * {@link isServiceThreadRunning} or {@link isServiceOnline}
+     * Checks if the service is processing data. The answer can already be old
+     * when you get it, because the service runs in another thread.
      *
-     * @apiNote the result from this function is immediately deprecated as the
-     * service state might change while it is executed.
-     * @return true if the service state is processing data from the clipboard.
-     * false otherwise.
+     * @return true if it is processing data.
+     * @see #isServiceOnline()
      */
     public boolean isProcessingTask() {
         return processingData;
@@ -610,48 +431,44 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     //</editor-fold>
 
     /**
-     * Thread/Runnable method that will process the clipboard changes. this
-     * function will loop until the service is stopped. meaning that
-     * {@link StopClipBoardService} is called.
+     * Processes the changes of the clipboard until the service stops. The
+     * service calls it in its own thread, so do not call it directly.
      */
     @Override
     public void run() {
-        LoggingHelper.getLogger(LOGGERNAME).info("Thead Execution Start.");
+        LoggingHelper.getLogger(LOGGERNAME).info("The thread of the service started");
         byte retrypending = MAX_CONTENTRETRY;
         while (serviceOnline) {
             synchronized (this) {
-                // the stop can happen before we get the lock, and nobody would wake us
+                //the stop can happen before we get the lock, and nobody would wake us
                 if (!serviceOnline) {
                     break;
                 }
                 LoggingHelper.getLogger(LOGGERNAME).info("Checking for work");
-                // if we have work pending lets process it instead.
                 if (RequestQueue.isEmpty() && !forceProcess) {
                     try {
-                        LoggingHelper.getLogger(LOGGERNAME).info("Waiting for Work");
+                        LoggingHelper.getLogger(LOGGERNAME).info("Waiting for work");
                         this.wait();
                     } catch (InterruptedException e) {
                         LoggingHelper.getLogger(LOGGERNAME).log(Level.WARNING,
-                                "Thread Interrupted", e);
+                                "The thread was interrupted", e);
                     }
-                    //the thead could have been interupted loop and check
+                    //it can also wake up without work, so check again
                     continue;
                 }
-                // we will process the clipboard changes.
-                forceProcess = false;// disengage the force process flag.
+                forceProcess = false;
                 processingData = true;
             }
-            Clipboard clipply = null;
+            Clipboard clipboardToRetry = null;
             try {
-                clipply = processClipboardChange(getNextQueuedClip());
+                clipboardToRetry = processClipboardChange(getNextQueuedClip());
             } catch (RuntimeException ex) {
                 LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE, "Unexpected error, the service continues", ex);
             }
-            if (Objects.nonNull(clipply) && retrypending-- > 0) {
-                LoggingHelper.getLogger(LOGGERNAME).info("error happend, attempt to queue a retry and a delay.");
-                RequestQueue.offer(clipply);
-                //delay the execution to await Clipboard owner to finish adding 
-                //or processing data into the it. and avoid the same error.
+            if (Objects.nonNull(clipboardToRetry) && retrypending-- > 0) {
+                LoggingHelper.getLogger(LOGGERNAME).info("There was an error. It will try again after a moment.");
+                RequestQueue.offer(clipboardToRetry);
+                //the owner of the clipboard can still be writing its data
                 try {
                     Thread.sleep(MILLIS_ERROR_DELAY);
                 } catch (InterruptedException ex) {
@@ -663,29 +480,26 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                 processingData = false;
             }
         }
-        LoggingHelper.getLogger(LOGGERNAME).info("Leaved the Main Clipboard Service Loop, Shutting Down");
+        LoggingHelper.getLogger(LOGGERNAME).info("The service ended");
         Myshutdownlistener.softDisengage();
         try {
             Runtime.getRuntime().removeShutdownHook(Myshutdownlistener);
         } catch (java.lang.IllegalStateException ISE) {
-            // this happens if we try to remove a hook while VM is shutting. we dont
-            //have a better way to detect this case. thus... lets just absorb it here
+            //The program is already ending, so the hook cannot be removed.
         }
     }
 
     /**
-     * gathers the next Clipboard resource from the pool. if there is none it
-     * pull the System as it is likely that we were asked to force process the
-     * data from the System Clipboard. (most of the time one and the same)
+     * Returns the next clipboard to process, and removes its repeated requests.
+     * If there are no requests, it is the clipboard of this service.
      *
-     * @return the clipboard to work with
+     * @return the clipboard to process.
      */
     private Clipboard getNextQueuedClip() {
         var clipboard = RequestQueue.poll();
         if (clipboard == null) {
             clipboard = ServiceClipboard;
         }
-        // de-queue all the instance for the same Clipboard
         while (!RequestQueue.isEmpty() && clipboard == RequestQueue.peek()) {
             RequestQueue.poll();
         }
@@ -693,15 +507,16 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * opens and gathers the Clipboard Transferable Object that at this point
-     * contains metadata. (and COULD contain the clipboard content as well.)
+     * Opens the clipboard. If another program is using it, it waits and tries
+     * again.
      *
-     * @param clipboard the clipboard to pull the data from
-     * @return a Transferable object. can be null if fail to read the data.
+     * @param clipboard the clipboard to read.
+     * @return the data, or null if it cannot be read or if the processing was
+     * asked to stop.
      */
     private Transferable getClipboardContent(Clipboard clipboard) {
         Transferable contents = null;
-        boolean errorstate;//we fail to open the clipboard and read its data?
+        boolean errorstate;//true if the clipboard could not be opened
         int pendingRetry = MAX_CONTENTRETRY;
         do {
             errorstate = false;
@@ -712,7 +527,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                 }
             } catch (IllegalStateException ise) {
                 LoggingHelper.getLogger(LOGGERNAME).log(Level.SEVERE,
-                        "Clipboard State Error. Delaying the Procesesing", ise);
+                        "The clipboard is busy. Waiting to try again", ise);
                 try {
                     Thread.sleep(MILLIS_ERROR_DELAY);
                 } catch (InterruptedException ex) {
@@ -724,40 +539,36 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
     }
 
     /**
-     * request to process a change on the Clipboard. that was booked into this
-     * service specified Clipboard resource.
+     * Gives the data of the clipboard to the handlers.
      *
-     * @param clipboard the clipboard resource to pull the change from
+     * @param clipboard the clipboard to read.
+     * @return the clipboard if the data could not be read and it must try
+     * again, or null if there is nothing else to do.
      */
     private Clipboard processClipboardChange(Clipboard clipboard) {
-        LoggingHelper.getLogger(LOGGERNAME).info("Clipboard Change trigger Looking at the Clipboard");
+        LoggingHelper.getLogger(LOGGERNAME).info("The clipboard changed. Reading it");
         Transferable contents = getClipboardContent(clipboard);
-        // bail if null content or we are requested to do so
         if (Objects.isNull(contents) || !processingData) {
             return null;
         }
         DebugLog(contents);
-        // check if the content can be handled by our registered handlers.
         for (FlavorHandler handler : FlavorsListPriority) {
             try {
                 var result = handler.handleFlavor(contents);
                 if (result) {
-                    LoggingHelper.getLogger(LOGGERNAME).info("Clipboard Data Handled");
+                    LoggingHelper.getLogger(LOGGERNAME).info("The data of the clipboard was handled");
                     break;
                 }
             } catch (DataTransferException Cex) {
                 LoggingHelper.getLogger(LOGGERNAME)
-                        .log(Level.SEVERE, "Data Transfer Exception detected Will return", Cex);
-                // do not retry if we were asked to stop
+                        .log(Level.SEVERE, "The data of the clipboard could not be read", Cex);
+                //do not try again if we were asked to stop
                 return processingData ? clipboard : null;
             } catch (Throwable ex) {
-                //capture all other errors and log em 
-                //we do this as handlers might not have handled the error.
-                //but are NOT errors that we should care for.
+                //An error of a handler must not stop the other ones.
                 LoggingHelper.getLogger(LOGGERNAME)
-                        .log(Level.SEVERE, "Error Has been catch at processClipboardChange", ex);
+                        .log(Level.SEVERE, "Error in the handler of the clipboard", ex);
             }
-            //should we bail?
             if (!processingData) {
                 return null;
             }
@@ -771,6 +582,9 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
         return null;
     }
 
+    /**
+     * Writes the types of data to the log, only in debug mode.
+     */
     private void DebugLog(Transferable contents) {
         if (!LoggingHelper.RunningInDebugMode()) {
             return;
@@ -799,18 +613,16 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
 
     /**
      * {@inheritDoc}
+     * <p>
+     * It adds the change to the queue, and wakes the thread of the service.
      *
-     * @param e the Chang event.
+     * @param e the change.
+     * @throws NoSuchMethodError if it is not called from the thread of the
+     * window (EDT). Java always calls it from there.
      */
     @Override
     public void flavorsChanged(FlavorEvent e) {
-        /**
-         * TODO: add some Notification Methodology to notify whomever might be
-         * interested ChangeUIEnabledStatus(false); SendItermediateChange("a
-         * Change on Clipboard was Detected.");
-         */
-        // check if we are running in EDT, in Java
-        // as long as we use the Standar Java this would be called from the EDT
+        //TODO: tell a listener that the clipboard changed.
         if (SwingUtilities.isEventDispatchThread()) {
             synchronized (ClipboardService.this) {
                 if (SkipNext.get()) {
@@ -819,11 +631,10 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                 }
                 if (serviceOnline) {
                     if (e.getSource() instanceof Clipboard clipboard) {
-                        // we will add the clipboard to the request queue.
                         if (RequestQueue.isEmpty() || !clipboard.equals(RequestQueue.peek())) {
                             var added = RequestQueue.offer(clipboard);
                             if (!added) {
-                                LoggingHelper.getLogger(LOGGERNAME).warning("The Work queue is Full removing older. LOSS MIGHT HAPPEN!");
+                                LoggingHelper.getLogger(LOGGERNAME).warning("The queue is full. The oldest change is removed and will not be processed.");
                                 RequestQueue.poll();
                                 RequestQueue.offer(clipboard);
                             }
@@ -832,70 +643,62 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                         RequestQueue.offer(ServiceClipboard);
                     }
                     if (!processingData) {
-                        ClipboardService.this.notifyAll();// notify the thread to process the clipboard changes.
+                        ClipboardService.this.notifyAll();
                     }
                 }
             }
         } else {
-            throw new NoSuchMethodError("this event should be triggered by the EDT otherwise smells as fabricated.");
+            throw new NoSuchMethodError("This function must be called from the EDT.");
         }
 
     }
 
     /**
-     * Notifies that this class is not longer the owner of the clipboard. this
-     * happens when another application or another object within this
-     * application asserts ownership of the clipboard.
-     *
-     * @param clipboard the clipboard that is no longer owned
-     * @param contents the contents which this owner had placed on the
-     * {@code clipboard}
+     * {@inheritDoc}
+     * <p>
+     * It happens when another program, or other code of this one, writes to the
+     * clipboard.
      */
     @Override
     public void lostOwnership(Clipboard clipboard, Transferable contents) {
-        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "Clipboard Ownership Loss");
+        LoggingHelper.getLogger(LOGGERNAME).log(Level.INFO, "This service is not the owner of the clipboard anymore");
         Owner.set(false);
-        // the next change is from someone else, even if our own never triggered the listener
+        //the next change is from someone else, even if our own never triggered the listener
         SkipNext.set(false);
     }
 
     /**
-     * attempts to regain ownership of the SYSTEM Clipboard.
+     * Becomes the owner of the clipboard again, by writing the same data to it.
+     * Java needs this to notice the next change.
+     * <p>
+     * It is slow with a lot of data (about 40 MB or more), because Java copies
+     * and converts all of it. A better way needs native code, for example with
+     * JNA.
      *
-     * @param t Transferable data to set on the clipboard in order to regain
-     * ownership. we suggest to set as the same data that it was originally
-     * there
+     * @param t the data that is now in the clipboard.
      */
     private void regainOwnership(Transferable t) {
-        //this method is REALLY bad. I am tempted to add JNA just to use a better method 
-        //to ensure we can track clipboard changes more efficiently and Fast. 
-        //this method consume too much CPU due copy data from JAVA type to Native 
-        //and the SUN implementation REALLY struggles when data is ~40mb or more. 
         try {
             SkipNext.set(true);
-            //if the clipboard has Copious ammount of data.
-            //and we just allow the T to go back it will take
-            //forever to process the data. 
-            //as there are some enconding and reconding that could be happening.
-            //to avoid delays lets Wrap it on one that support faster processing
-            //using Streams. 
+            //An idea to make it faster: offer only the types that are streams, so Java
+            //does not convert the text to all the other types. It is not used now.
             /*
-            final var UnderlineTrasferible = t;
+            final var underlyingTransferable = t;
             // Create a custom Transferable for byte[] data
             t = new Transferable() {
                 private final LinkedHashSet<DataFlavor> StreamFlavored = new LinkedHashSet<>();
 
-                @SuppressWarnings("deprecation")//ignore. when java remove it we remove the specific part that we need to check
+                @SuppressWarnings("deprecation")
                 private void populateFlavors() {
                     if (StreamFlavored.isEmpty()) {
-                        //first check if the flavor that is native to the ENV is supported and listed. 
-                        if (UnderlineTrasferible.isDataFlavorSupported(DataFlavor.getTextPlainUnicodeFlavor())) {
+                        //first the type that is native to the system
+                        if (underlyingTransferable.isDataFlavorSupported(DataFlavor.getTextPlainUnicodeFlavor())) {
                             StreamFlavored.add(DataFlavor.getTextPlainUnicodeFlavor());
                         }
                         //add the rest
-                        for (DataFlavor transferDataFlavor : UnderlineTrasferible.getTransferDataFlavors()) {
+                        for (DataFlavor transferDataFlavor : underlyingTransferable.getTransferDataFlavors()) {
                             if (transferDataFlavor.isRepresentationClassInputStream()
-                                    //exclude plainTextFlavor as this one is REALLLY Slow.
+                                    //plainTextFlavor is very slow
                                     && !transferDataFlavor.equals(DataFlavor.plainTextFlavor)) {
                                 StreamFlavored.add(transferDataFlavor);
                             }
@@ -920,30 +723,32 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
                     if (!isDataFlavorSupported(flavor)) {
                         throw new UnsupportedFlavorException(flavor);
                     }
-                    return UnderlineTrasferible.getTransferData(flavor);
+                    return underlyingTransferable.getTransferData(flavor);
                 }
             };
-            //welp...let hope the data is not exesive. 
+            //there are no streams, so use the original data
             if (t.getTransferDataFlavors().length == 0) {
-                t = UnderlineTrasferible;
+                t = underlyingTransferable;
             }
              */
-            // before the call, as we could lose the ownership again while it runs
+            //before the call, as we could lose the ownership again while it runs
             Owner.set(true);
             ServiceClipboard.setContents(t, this);
         } catch (Throwable e) {
             Owner.set(false);
             SkipNext.set(false);
-            LoggingHelper.getLogger(LOGGERNAME).log(Level.WARNING, "Error attempting to Regain Clipboard Ownership", e);
+            LoggingHelper.getLogger(LOGGERNAME).log(Level.WARNING, "Unable to become the owner of the clipboard", e);
         }
     }
 
     /**
-     * a private class to support the "auto stop" of the service upon VM
-     * shutdown
+     * Stops the service when the program ends.
      */
     private class ShutdownListener extends Thread {
 
+        /**
+         * The service to stop, or null if there is nothing to stop.
+         */
         ClipboardService attachedListener;
 
         private ShutdownListener(ClipboardService theListener) {
@@ -951,16 +756,27 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             attachedListener = theListener;
         }
 
+        /**
+         * Prepares it for a new start of the service.
+         */
         private synchronized void reset(ClipboardService theListener) {
             Objects.requireNonNull(theListener);
             attachedListener = theListener;
         }
 
+        /**
+         * Checks if there is a service to stop.
+         */
         private synchronized boolean CanEngage() {
             return Objects.nonNull(attachedListener);
         }
 
-        private boolean StoptheService() {
+        /**
+         * Stops the service, only the first time that it is called.
+         *
+         * @return false if there was nothing to stop.
+         */
+        private boolean StopTheService() {
             ClipboardService service;
             synchronized (this) {
                 service = attachedListener;
@@ -969,7 +785,7 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             if (Objects.isNull(service)) {
                 return false;
             }
-            // without our lock: starting the service takes both locks in the other order
+            //without our lock: starting the service takes both locks in the other order
             if (service.isServiceThreadRunning()) {
                 service.StopClipBoardProcessing();
                 service.StopClipBoardService();
@@ -977,6 +793,11 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             return true;
         }
 
+        /**
+         * Forgets the service, because it already ended.
+         *
+         * @return always false.
+         */
         private synchronized boolean softDisengage() {
             if (Objects.isNull(attachedListener)) {
                 return false;
@@ -987,9 +808,12 @@ public final class ClipboardService implements Runnable, FlavorListener, Clipboa
             return false;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void run() {
-            StoptheService();
+            StopTheService();
         }
 
     }

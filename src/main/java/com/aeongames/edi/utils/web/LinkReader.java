@@ -30,18 +30,18 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * reads the data of a link into memory. if the server reports the size and
+ * Reads the data of a link into memory. If the server reports the size and
  * something is missing, it is an error.
  * <p>
- * some servers do not report the size, and close the connection at the end. if
- * that connection closes too early, nobody can notice it here. so check the
+ * Some servers do not report the size, and close the connection at the end. If
+ * that connection closes too early, nobody can notice it here. So check the
  * data if it must be complete.
  * <p>
- * it follows the redirections, also from http to https. but never from https to
- * http, as that is not safe. a link to a local file (file:) also works, but a
- * server cannot redirect to one.
+ * It follows the redirections, also from http to https, but never from https to
+ * http, because that is not safe. A link to a local file (file:) also works,
+ * but a server cannot redirect to one.
  * <p>
- * to cancel a read, interrupt the thread that called it. the read ends and the
+ * To cancel a read, interrupt the thread that called it. The read ends and the
  * connection closes, also if the server is silent.
  *
  * @author Eduardo Vindas
@@ -49,15 +49,15 @@ import java.util.concurrent.locks.ReentrantLock;
 public final class LinkReader {
 
     /**
-     * the time to wait for the server, in milliseconds.
+     * The time to wait for the server, in milliseconds.
      */
     public static final int DEFAULT_TIMEOUT = 15_000;
     /**
-     * the maximum size of the data, in bytes: 256 MB (256 * 1024 * 1024).
+     * The maximum size of the data, in bytes: 256 MB (256 * 1024 * 1024).
      */
     public static final int DEFAULT_MAX_SIZE = 268_435_456;
     /**
-     * the largest array that every Java can create, minus the byte that is used
+     * The largest array that every Java can create, minus the byte that is used
      * to notice that the data is too large.
      */
     private static final int LARGEST_ARRAY = Integer.MAX_VALUE - 9;
@@ -68,7 +68,9 @@ public final class LinkReader {
     private final int maxSize;
 
     /**
-     * @param programName the name that the server gets. many servers do not
+     * Creates a reader with the default time and size.
+     *
+     * @param programName the name that the server gets. Many servers do not
      * accept the default name of Java.
      */
     public LinkReader(String programName) {
@@ -76,16 +78,18 @@ public final class LinkReader {
     }
 
     /**
-     * @param programName the name that the server gets. many servers do not
+     * Creates a reader.
+     *
+     * @param programName the name that the server gets. Many servers do not
      * accept the default name of Java.
      * @param timeout the milliseconds to wait for the connection, and for each
-     * part of the data. it is not the limit of the whole download.
+     * part of the data. It is not the limit of the whole download.
      * @param maxSize the maximum size of the data, in bytes.
      */
     public LinkReader(String programName, int timeout, int maxSize) {
-        Objects.requireNonNull(programName, "the program name is null");
+        Objects.requireNonNull(programName, "The program name cannot be null");
         if (timeout <= 0 || maxSize <= 0) {
-            throw new IllegalArgumentException("the timeout and the maximum size must be more than 0");
+            throw new IllegalArgumentException("The timeout and the maximum size must be more than 0");
         }
         this.userAgent = "Mozilla/5.0 (compatible; " + programName + ")";
         this.timeout = timeout;
@@ -93,14 +97,14 @@ public final class LinkReader {
     }
 
     /**
-     * reads the link. this method waits for the network, so do not call it from
+     * Reads the link. This method waits for the network, so do not call it from
      * the thread of the window.
      *
-     * @param link the link to read
-     * @return the complete data
-     * @throws ClosedByInterruptException if the thread was interrupted
+     * @param link the link to read.
+     * @return the complete data.
+     * @throws ClosedByInterruptException if the thread was interrupted.
      * @throws IOException if the server does not answer in time or answers with
-     * an error, or if the data is not complete or too large
+     * an error, or if the data is not complete or too large.
      */
     public byte[] read(URL link) throws IOException {
         return read(link, new ProgressListener() {
@@ -117,21 +121,21 @@ public final class LinkReader {
     }
 
     /**
-     * the same as {@link #read(URL)}, but it also reports the progress.
+     * The same as {@link #read(URL)}, but it also reports the progress.
      *
-     * @param link the link to read
-     * @param listener it is called once when the server answers, and then after
-     * each part of the data. at the end, it also gets the result.
-     * @return the complete data
-     * @throws ClosedByInterruptException if the thread was interrupted
+     * @param link the link to read.
+     * @param listener called once when the server answers, and then after each
+     * part of the data. At the end, it also gets the result.
+     * @return the complete data.
+     * @throws ClosedByInterruptException if the thread was interrupted.
      * @throws IOException if the server does not answer in time or answers with
-     * an error, or if the data is not complete or too large
+     * an error, or if the data is not complete or too large.
      */
     public byte[] read(URL link, ProgressListener listener) throws IOException {
-        Objects.requireNonNull(listener, "the listener is null");
-        Objects.requireNonNull(link, "the link is null");
-        //a normal thread ignores the interruption while it waits for the server.
-        //a virtual one closes its connection.
+        Objects.requireNonNull(listener, "The listener cannot be null");
+        Objects.requireNonNull(link, "The link cannot be null");
+        //A normal thread ignores the interruption while it waits for the server.
+        //A virtual one closes its connection.
         var progress = new ProgressGate(listener);
         var download = new FutureTask<>(() -> download(link, progress));
         Thread.ofVirtual().name("LinkReader").start(download);
@@ -169,8 +173,9 @@ public final class LinkReader {
     }
 
     /**
-     * the error happened in the thread of the download. so its stack does not
-     * tell who called read. a line divides both threads.
+     * Adds the stack of the caller to the error, after a line that divides both
+     * threads. The error happened in the thread of the download, so its own
+     * stack does not tell who called read.
      */
     private static void addCaller(Throwable error) {
         var caller = new Throwable().getStackTrace();
@@ -182,7 +187,8 @@ public final class LinkReader {
     }
 
     /**
-     * an error of the listener must not hide the reason why the read ended.
+     * Reports the end. An error of the listener must not hide the reason why
+     * the read ended.
      */
     private static void notifyEnd(ProgressListener listener, DownloadResult result, Throwable reason) {
         try {
@@ -195,8 +201,8 @@ public final class LinkReader {
     }
 
     /**
-     * after it is closed, the listener does not get more progress. the download
-     * can still be running for a moment after it was cancelled.
+     * Sends the progress to the listener until it is closed. The download can
+     * still be running for a moment after it was cancelled.
      */
     private static final class ProgressGate {
 
@@ -228,6 +234,9 @@ public final class LinkReader {
         }
     }
 
+    /**
+     * Reads the data. It runs in the thread of the download.
+     */
     private byte[] download(URL link, ProgressGate listener) throws IOException {
         URLConnection connection = connect(link);
         try {
@@ -251,6 +260,9 @@ public final class LinkReader {
         }
     }
 
+    /**
+     * Opens the connection, and follows the redirections.
+     */
     private URLConnection connect(URL link) throws IOException {
         for (int i = 0; i <= MAX_REDIRECTIONS; i++) {
             URLConnection connection = link.openConnection();
@@ -285,10 +297,12 @@ public final class LinkReader {
     }
 
     /**
-     * @param from the link that was read
-     * @param location the new location, it can be relative
-     * @return the new link
-     * @throws IOException if the new location is not valid or not safe
+     * Finds the new link, and checks that it is safe.
+     *
+     * @param from the link that was read.
+     * @param location the new location. It can be relative.
+     * @return the new link.
+     * @throws IOException if the new location is not valid or not safe.
      */
     @SuppressWarnings("deprecation") //URI does not accept some links that the servers use.
     static URL redirect(URL from, String location) throws IOException {
@@ -309,8 +323,8 @@ public final class LinkReader {
     }
 
     /**
-     * for a folder, Java returns the names of its files as if they were the
-     * data.
+     * Checks if a link is a folder. For a folder, Java returns the names of its
+     * files as if they were the data.
      */
     private static boolean isFolder(URL link) {
         if (!"file".equalsIgnoreCase(link.getProtocol())) {
@@ -324,7 +338,7 @@ public final class LinkReader {
     }
 
     /**
-     * reports the data that passes through it.
+     * Reports the data that passes through it.
      */
     private static final class ProgressStream extends FilterInputStream {
 
@@ -339,13 +353,16 @@ public final class LinkReader {
             listener.progress(0, total);
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int read(byte[] buffer, int offset, int length) throws IOException {
             int amount;
             try {
                 amount = super.read(buffer, offset, length);
             } catch (IOException ex) {
-                //since Java 25, Java notices it first. but its message does not tell the size.
+                //Since Java 25, Java notices it first, but its message does not tell the size.
                 if (downloaded < total && "Premature EOF".equals(ex.getMessage())) {
                     throw notComplete(downloaded, total, ex);
                 }

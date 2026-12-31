@@ -1,5 +1,5 @@
 /* 
- *  Copyright © 2025 Eduardo Vindas Cordoba.
+ *  Copyright © 2025-2026 Eduardo Vindas Cordoba.
  *  
  *  This Source Code Form is subject to the terms of the Mozilla Public
  *  License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -9,10 +9,10 @@
 package com.aeongames.edi.utils.datatransfer;
 
 /**
- * The class {@code DataTransferException} is a form of {@code Exception} that 
- * indicates conditions that the clipboard fail to be open, read, or data changed
- * before we were able to use the data.and the Clipboard Service should stop and retry to access the clipboard.<p>
- * The class {@code DataTransferException} is an <em>checked exception</em>. 
+ * The data of the clipboard or of a drop could not be read, for example because
+ * another program was using it. {@link
+ * com.aeongames.edi.utils.datatransfer.clipboard.ClipboardService} waits a
+ * moment and tries again.
  *
  * @author Eduardo Vindas
  * @see java.lang.Exception
@@ -21,36 +21,47 @@ package com.aeongames.edi.utils.datatransfer;
 public final class DataTransferException extends Exception {
 
     /**
-     * Creates a new instance of <code>CliboardException</code> without detail
-     * message.
-     * @param Source the source that trigger this error. if any. 
+     * Creates the exception without a message.
+     *
+     * @param Source the error that caused this one, or null.
      */
     public DataTransferException(Exception Source) {
         super(Source);
     }
 
     /**
-     * Constructs an instance of <code>CliboardException</code> with the
-     * specified detail message.
+     * Creates the exception with a message.
      *
-     * @param Source the source that trigger this error. if any. 
-     * @param msg the detail message.
+     * @param Source the error that caused this one, or null.
+     * @param msg the message.
      */
     public DataTransferException(Exception Source, String msg) {
         super(msg, Source);
     }
 
     /**
-     * return the Exception that caused *this* one. 
-     * if the cause is not an instance of Exception i.e was due a {@code Throwable}
-     * then returns null 
-     * @return the cause of this Exception. 
+     * Returns the exception that caused this one.
+     *
+     * @return the cause, or null if there is none, or if it is an {@link
+     * Error}.
      * @see Exception#getCause()
      */
-    public Exception getUnderlineEx() {
+    public Exception getUnderlyingException() {
         if (getCause() instanceof Exception ex) {
             return ex;
         }
         return null;
+    }
+
+    /**
+     * Returns the exception that caused this one.
+     *
+     * @return the cause, or null.
+     * @deprecated the name has a mistake. Use {@link
+     * #getUnderlyingException()}.
+     */
+    @Deprecated(since = "1.13")
+    public Exception getUnderlineEx() {
+        return getUnderlyingException();
     }
 }

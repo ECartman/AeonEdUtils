@@ -10,7 +10,7 @@
 package com.aeongames.edi.utils.web;
 
 /**
- * gets the progress of a download, and how it ended.
+ * Gets the progress of a download, and how it ended.
  *
  * @see LinkReader#read(java.net.URL, ProgressListener)
  * @author Eduardo Vindas
@@ -18,20 +18,20 @@ package com.aeongames.edi.utils.web;
 public interface ProgressListener {
 
     /**
-     * the download waits until this method returns. so it must be quick. it
-     * runs in the thread of the download, not in the one that called read, and
-     * not in the thread of the window.
+     * Called after each part of the data. The download waits until this method
+     * returns, so it must be quick. It runs in the thread of the download, not
+     * in the one that called read, and not in the thread of the window.
      *
-     * @param downloaded the bytes that were already read
-     * @param total the size of the data in bytes, or -1 if it is not known
+     * @param downloaded the bytes that were already read.
+     * @param total the size of the data in bytes, or -1 if it is not known.
      */
     void progress(long downloaded, long total);
 
     /**
-     * it is called only once, and there is no progress after it. it runs in the
+     * Called only once, and there is no progress after it. It runs in the
      * thread that called read, before read returns or throws.
      *
-     * @param result tells if the data is complete, or why it is not
+     * @param result tells if the data is complete, or why it is not.
      */
     void finished(DownloadResult result);
 }
