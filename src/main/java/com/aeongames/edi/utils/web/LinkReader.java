@@ -243,7 +243,7 @@ public final class LinkReader {
                 throw tooLarge();
             }
             if (expected >= 0 && data.length < expected) {
-                throw new IOException(String.format("The connection was closed before the end: %d of %d bytes", data.length, expected));
+                throw notComplete(data.length, expected, null);
             }
             return data;
         } finally {
@@ -341,7 +341,16 @@ public final class LinkReader {
 
         @Override
         public int read(byte[] buffer, int offset, int length) throws IOException {
-            int amount = super.read(buffer, offset, length);
+            int amount;
+            try {
+                amount = super.read(buffer, offset, length);
+            } catch (IOException ex) {
+                //since Java 25, Java notices it first. but its message does not tell the size.
+                if (downloaded < total && "Premature EOF".equals(ex.getMessage())) {
+                    throw notComplete(downloaded, total, ex);
+                }
+                throw ex;
+            }
             if (Thread.currentThread().isInterrupted()) {
                 throw new ClosedByInterruptException();
             }
@@ -351,6 +360,10 @@ public final class LinkReader {
             }
             return amount;
         }
+    }
+
+    private static IOException notComplete(long downloaded, long expected, IOException cause) {
+        return new IOException(String.format("The connection was closed before the end: %d of %d bytes", downloaded, expected), cause);
     }
 
     private IOException tooLarge() {
