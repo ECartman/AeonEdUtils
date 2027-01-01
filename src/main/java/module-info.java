@@ -9,7 +9,7 @@
 
 /**
  * Shared classes for desktop applications: clipboard, drag and drop, logs,
- * links, errors, bytes and threads.
+ * links, errors, bytes, texts, settings and threads.
  */
 module com.aeongames.edi.utils {
     requires java.base;
@@ -24,4 +24,7 @@ module com.aeongames.edi.utils {
     exports com.aeongames.edi.utils.threading;
     exports com.aeongames.edi.utils.common;
     exports com.aeongames.edi.utils.web;
+    exports com.aeongames.edi.utils.data;
+    exports com.aeongames.edi.utils.file;
+    exports com.aeongames.edi.utils.text;
 }
