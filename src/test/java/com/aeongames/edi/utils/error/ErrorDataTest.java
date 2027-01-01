@@ -37,11 +37,9 @@ class ErrorDataTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
-    void theOldNameOfTheTitleStillWorks() {
+    void aBlankTitleUsesTheDefault() {
         var error = new ErrorData("title", null, new RuntimeException());
         assertEquals("title", error.getErrorTitle());
-        assertEquals("title", error.getErrorTittle());
         assertEquals(DEFAULT, new ErrorData(" ", null, new RuntimeException()).getErrorTitle());
     }
 

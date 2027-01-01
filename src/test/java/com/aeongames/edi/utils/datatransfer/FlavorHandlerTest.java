@@ -34,12 +34,10 @@ class FlavorHandlerTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     void theExceptionKeepsItsCause() {
         var cause = new java.io.IOException("busy");
         var error = new DataTransferException(cause);
         assertSame(cause, error.getUnderlyingException());
-        assertSame(cause, error.getUnderlineEx());
         assertNull(new DataTransferException(null).getUnderlyingException());
     }
 }

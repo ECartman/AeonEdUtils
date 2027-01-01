@@ -100,17 +100,6 @@ public class ErrorData {
     }
 
     /**
-     * Returns the title.
-     *
-     * @return the title.
-     * @deprecated the name has a mistake. Use {@link #getErrorTitle()}.
-     */
-    @Deprecated(since = "1.13")
-    public String getErrorTittle() {
-        return getErrorTitle();
-    }
-
-    /**
      * Returns the message.
      *
      * @return the message. It is never null.
