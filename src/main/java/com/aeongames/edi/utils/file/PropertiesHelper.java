@@ -156,8 +156,8 @@ public final class PropertiesHelper {
      * Loads the settings of a file and, if specified, adds them to the ones
      * already loaded. Please be aware that this overwrites the settings with
      * the same name, even if they have not been saved. If concat is false, all
-     * the previous settings are removed. If the file cannot be read, nothing
-     * changes.
+     * the previous settings and files are forgotten, and the settings are saved
+     * in this file from now on. If the file cannot be read, nothing changes.
      *
      * @param filePath the path of the file to read.
      * @param concat true to add the settings to the ones already loaded.
@@ -184,7 +184,9 @@ public final class PropertiesHelper {
     }
 
     /**
-     * Loads the settings of a resource. If it cannot be read, nothing changes.
+     * Loads the settings of a resource. If concat is false, all the previous
+     * settings and files are forgotten, so there is no file to save in. If the
+     * resource cannot be read, nothing changes.
      *
      * @param resourceName the internal resource to read
      * @param callerClass the class that asks for the resource
@@ -227,8 +229,9 @@ public final class PropertiesHelper {
     }
 
     /**
-     * Loads the settings of a stream that the caller opens. If it cannot be
-     * read, nothing changes.
+     * Loads the settings of a stream that the caller opens. If concat is false,
+     * all the previous settings and files are forgotten, so there is no file to
+     * save in. If the stream cannot be read, nothing changes.
      *
      * @param source opens the data
      * @param concat true to add the values, false to start from zero and remove
@@ -245,6 +248,9 @@ public final class PropertiesHelper {
         if (!concat) {
             propertiesTable.clear();
             hasChanges = false;
+            //Saving the new values in the previous file would replace its own ones.
+            loadedSources.clear();
+            saveLocation = null;
         }
         propertiesTable.putAll(values);
         //Without this, a source that is loaded again would keep its old position.

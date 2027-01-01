@@ -79,6 +79,33 @@ class PropertiesHelperTest {
     }
 
     @Test
+    void aNewStartForgetsThePreviousFile() throws IOException {
+        var first = write("a.properties", "color=blue\nsize=3");
+        var second = write("b.properties", "color=red");
+        var properties = new PropertiesHelper(first);
+        properties.loadFileProperties(second, false, false);
+        assertEquals(0, properties.reloadSettings());
+        assertNull(properties.getProperty("size"));
+        assertEquals(List.of(second.toAbsolutePath()), properties.getAllFilesLoaded());
+        properties.setProperty("color", "green");
+        assertEquals(Response.SAVED, properties.saveIfNeeded());
+        assertEquals("blue", new PropertiesHelper(first).getProperty("color"));
+        assertEquals("green", new PropertiesHelper(second).getProperty("color"));
+        properties.loadStreamProperties(() -> stream("color=black"), false, false);
+        properties.setProperty("color", "white");
+        assertEquals(Response.FILENOTSET, properties.saveIfNeeded());
+        assertEquals("green", new PropertiesHelper(second).getProperty("color"));
+    }
+
+    @Test
+    void joinedFilesAreSavedInTheFirstOne() throws IOException {
+        var first = write("a.properties", "color=blue");
+        var properties = new PropertiesHelper(first);
+        properties.loadFileProperties(write("b.properties", "size=3"), true, false);
+        assertEquals(first.toAbsolutePath(), properties.getInPlaceSaveLocation());
+    }
+
+    @Test
     void tellsIfItCannotSave() throws IOException {
         var properties = new PropertiesHelper(() -> stream("color=blue"), false);
         properties.setProperty("color", "red");
