@@ -46,14 +46,6 @@ public enum DataSizes {
     Byte("Bytes", "B", 1L, 1L);
 
     /**
-     * One byte.
-     *
-     * @deprecated the name has a mistake. Use {@link #Byte}.
-     */
-    @Deprecated(since = "1.13")
-    public static final DataSizes bytee = Byte;
-
-    /**
      * The name of this size.
      */
     private final String Name;

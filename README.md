@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 1.13 |
+| **Version** | 2.0 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -18,7 +18,7 @@
 - [What is inside](#what-is-inside)
 - [Examples](#examples)
 - [Good to know](#good-to-know)
-- [Changes in 1.13](#changes-in-113)
+- [Changes in 2.0](#changes-in-20)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -42,7 +42,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>1.13</version>
+    <version>2.0</version>
 </dependency>
 ```
 
@@ -276,17 +276,17 @@ System.out.println("Done");
 - Each logger can use up to 5 files of 512 MB. Then the oldest one is replaced.
 - `LoggingHelper` sets the level of its loggers to `ALL`. Change it with `logger.setLevel(...)`.
 
-## Changes in 1.13
+## Changes in 2.0
 
-Some names had a mistake. The old ones still work, but they are deprecated:
+Names with a mistake were removed. A program that uses them must change to the new ones:
 
-| Old | New |
+| Removed | Use |
 |---|---|
 | `ErrorData.getErrorTittle()` | `getErrorTitle()` |
 | `DataTransferException.getUnderlineEx()` | `getUnderlyingException()` |
 | `DataSizes.bytee` | `DataSizes.Byte` |
 
-- `DataSizes.bytee.name()` returns `Byte` now, and `DataSizes.valueOf("bytee")` does not work anymore. A `switch` must use `Byte`.
+- `DataSizes.valueOf("bytee")` does not work anymore. Use `Byte`.
 - The documentation is corrected and complete, and the messages of the log and of the errors are clearer.
 
 ## Contributing

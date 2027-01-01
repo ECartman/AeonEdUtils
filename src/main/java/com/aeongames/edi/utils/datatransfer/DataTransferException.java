@@ -52,16 +52,4 @@ public final class DataTransferException extends Exception {
         }
         return null;
     }
-
-    /**
-     * Returns the exception that caused this one.
-     *
-     * @return the cause, or null.
-     * @deprecated the name has a mistake. Use {@link
-     * #getUnderlyingException()}.
-     */
-    @Deprecated(since = "1.13")
-    public Exception getUnderlineEx() {
-        return getUnderlyingException();
-    }
 }
