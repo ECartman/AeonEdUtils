@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 2.0 |
+| **Version** | 2.1 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -18,6 +18,7 @@
 - [What is inside](#what-is-inside)
 - [Examples](#examples)
 - [Good to know](#good-to-know)
+- [Changes in 2.1](#changes-in-21)
 - [Changes in 2.0](#changes-in-20)
 - [Contributing](#contributing)
 - [License](#license)
@@ -42,7 +43,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>2.0</version>
+    <version>2.1</version>
 </dependency>
 ```
 
@@ -59,10 +60,13 @@ It works on Windows, macOS and Linux. The clipboard and drag and drop need a scr
 ```
 com.aeongames.edi.utils
 ├── common           Bytes, character sets, data sizes
+├── data             A pair of values
 ├── datatransfer     Handlers for data from the clipboard or a drop
 │   ├── clipboard    Watch the clipboard
 │   └── dnd          Drag and drop
 ├── error            Logging and error details
+├── file             Settings in properties files
+├── text             Find the texts inside any data
 ├── threading        Wait for a signal, ask a task to stop
 └── web              Read the data of a link
 ```
@@ -93,6 +97,14 @@ com.aeongames.edi.utils
 | `DataSizes` | Data sizes from bytes to exabytes, in decimal and binary values |
 | `SkipInputStream` | Reads UTF-16 or UTF-32 text as one byte for each character. Useful for Base64 text |
 | `CharsetCompatibilityChecker` | Tells if a character set works with ASCII or Base64 |
+
+### `data`, `file` and `text`
+
+| Class | What it does |
+|---|---|
+| `data.Pair` | Holds two values of any type |
+| `file.PropertiesHelper` | Reads settings from properties or XML files, changes them and saves them |
+| `text.StringExtractor` | Finds the texts inside any data, for example a program or an image |
 
 ### `threading`
 
@@ -236,6 +248,32 @@ byte[] data = new LinkReader("MyProgram").read(link, new ProgressListener() {
 
 To cancel it, interrupt the thread that called `read`. For example, `cancel(true)` of a `SwingWorker` does it. Then `read` throws a `ClosedByInterruptException`, and the connection closes.
 
+### Read and change settings
+
+```java
+PropertiesHelper settings = new PropertiesHelper(Path.of("settings.properties"));
+String color = settings.getProperty("color");
+
+settings.setProperty("color", "blue");
+settings.saveIfNeeded(); // SAVED, in the same file
+```
+
+To read a file that is inside your own jar, open it in your code:
+
+```java
+PropertiesHelper settings = new PropertiesHelper(
+        () -> Main.class.getResourceAsStream("/com/example/default.properties"), false);
+```
+
+### Find the texts inside a file
+
+```java
+StringExtractor extractor = new StringExtractor(StandardCharsets.UTF_8, 5, true); // 5 characters or more
+try (var in = new BufferedInputStream(Files.newInputStream(file))) {
+    extractor.readFromBuffer(in, System.out::println);
+}
+```
+
 ### Wait for a signal
 
 ```java
@@ -271,10 +309,17 @@ System.out.println("Done");
 - `progress` runs in the thread of the download, not in the one that called `read`, and not in the Swing thread. It must be quick, because the download waits for it.
 - `finished` is called only once, and there is no progress after it. It runs in the thread that called `read`, before it returns or throws.
 
+**Settings**
+- Java modules protect the files inside a jar. If you give `PropertiesHelper` the name of a resource and your class, your `module-info.java` must open that package to this library. If it does not, the error tells you the line to add. If you open the stream in your own code, as in the example, you do not need it.
+
 **Logs**
 - The `Logs` folder is created in the folder where the program runs.
 - Each logger can use up to 5 files of 512 MB. Then the oldest one is replaced.
 - `LoggingHelper` sets the level of its loggers to `ALL`. Change it with `logger.setLevel(...)`.
+
+## Changes in 2.1
+
+Only additions, so a program that uses 2.0 works without changes: `Pair`, `PropertiesHelper` and `StringExtractor`.
 
 ## Changes in 2.0
 
