@@ -24,4 +24,9 @@ class DataSizesTest {
             assertEquals(1000, sizes[i].getNumericSize() / sizes[i + 1].getNumericSize());
         }
     }
+
+    @Test
+    void exabyteHasItsName() {
+        assertEquals("Exabytes", DataSizes.Exabyte.getName());
+    }
 }

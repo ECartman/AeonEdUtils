@@ -6,7 +6,7 @@
 |---|---|
 | **Language** | Java 21 or later |
 | **Build tool** | Maven |
-| **Version** | 2.1 |
+| **Version** | 2.2 |
 | **Dependencies** | None, only the JDK (JUnit for the tests) |
 | **Java module** | `com.aeongames.edi.utils` |
 | **License** | MPL-2.0 |
@@ -18,6 +18,7 @@
 - [What is inside](#what-is-inside)
 - [Examples](#examples)
 - [Good to know](#good-to-know)
+- [Changes in 2.2](#changes-in-22)
 - [Changes in 2.1](#changes-in-21)
 - [Changes in 2.0](#changes-in-20)
 - [Contributing](#contributing)
@@ -43,7 +44,7 @@ Add this to the `pom.xml` of your project:
 <dependency>
     <groupId>com.aeongames.edi.utils</groupId>
     <artifactId>AeonEdUtils</artifactId>
-    <version>2.1</version>
+    <version>2.2</version>
 </dependency>
 ```
 
@@ -316,6 +317,13 @@ System.out.println("Done");
 - The `Logs` folder is created in the folder where the program runs.
 - Each logger can use up to 5 files of 512 MB. Then the oldest one is replaced.
 - `LoggingHelper` sets the level of its loggers to `ALL`. Change it with `logger.setLevel(...)`.
+
+## Changes in 2.2
+
+Only additions to `PropertiesHelper`:
+
+- `openOrCreate` starts with a file that does not exist yet, and creates it when the settings are saved.
+- `getPropertyNames` returns the names of all the settings.
 
 ## Changes in 2.1
 
