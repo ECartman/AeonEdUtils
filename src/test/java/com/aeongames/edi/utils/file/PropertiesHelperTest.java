@@ -198,4 +198,36 @@ class PropertiesHelperTest {
         var error = assertThrows(InaccessibleObjectException.class, () -> new PropertiesHelper(resource, false, Object.class));
         assertTrue(error.getMessage().contains("module-info of java.base: opens java.lang"), error.getMessage());
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void createsAFileThatDoesNotExist(boolean xml) throws IOException {
+        var file = folder.resolve("new.settings");
+        var settings = PropertiesHelper.openOrCreate(file, xml);
+        assertEquals(Response.NOREQUIRED, settings.saveIfNeeded());
+        assertFalse(Files.exists(file), "there is nothing to save yet");
+        settings.setProperty("size", "3");
+        settings.setProperty("color", "blue");
+        assertEquals(Response.SAVED, settings.saveIfNeeded());
+        settings.setProperty("color", "red");
+        assertEquals(0, settings.reloadSettings());
+        assertEquals("blue", settings.getProperty("color"));
+        assertEquals(List.of("color", "size"), List.copyOf(PropertiesHelper.openOrCreate(file, xml).getPropertyNames()));
+    }
+
+    @Test
+    void aDamagedFileIsNotReplaced() throws IOException {
+        var text = "<properties><entry key=\"a\">1</entry>";
+        var file = write("damaged.xml", text);
+        assertThrows(IOException.class, () -> PropertiesHelper.openOrCreate(file, true));
+        assertThrows(IOException.class, () -> PropertiesHelper.openOrCreate(folder, false));
+        assertEquals(text, Files.readString(file));
+    }
+
+    @Test
+    void theNamesAreACopy() throws IOException {
+        var settings = new PropertiesHelper(write("a.properties", "b=1\na=2"));
+        settings.getPropertyNames().clear();
+        assertEquals(List.of("a", "b"), List.copyOf(settings.getPropertyNames()));
+    }
 }

@@ -20,6 +20,8 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 /**
  * This class loads and saves the data of one or more properties files. A
@@ -150,6 +152,31 @@ public final class PropertiesHelper {
      */
     public PropertiesHelper(StreamSource source, boolean xml) throws IOException {
         loadStreamProperties(source, false, xml);
+    }
+
+    private PropertiesHelper() {
+    }
+
+    /**
+     * Loads the settings of a file, or starts empty if the file does not exist
+     * yet. Then {@link #saveIfNeeded()} creates it, but not its folder.
+     *
+     * @param file the file to load the settings from, and to save them in.
+     * @param xml true if the file is XML, false if it is a properties file
+     * @return the settings.
+     * @throws IOException if the file exists but it cannot be read. Saving new
+     * settings in it would delete the ones that it has.
+     */
+    public static PropertiesHelper openOrCreate(Path file, boolean xml) throws IOException {
+        if (!Files.notExists(file)) {
+            return new PropertiesHelper(file, xml);
+        }
+        var settings = new PropertiesHelper();
+        var absolute = file.toAbsolutePath();
+        settings.saveLocation = absolute;
+        settings.readSafeAsXML = xml;
+        settings.loadedSources.put(absolute, new LoadedSource(() -> openFile(absolute), xml));
+        return settings;
     }
 
     /**
@@ -410,6 +437,15 @@ public final class PropertiesHelper {
      */
     public synchronized String getProperty(String keyName) {
         return propertiesTable.getProperty(keyName);
+    }
+
+    /**
+     * Returns the names of all the properties.
+     *
+     * @return a copy of the names, in alphabetical order.
+     */
+    public synchronized SortedSet<String> getPropertyNames() {
+        return new TreeSet<>(propertiesTable.stringPropertyNames());
     }
 
     /**
